@@ -48,6 +48,10 @@ export const ALL_PERMISSIONS = [
     resource: "Quotations",
     actions: ["Create Quotation", "View Quotations"],
   },
+  {
+    resource: "Products",
+    actions: ["Manage Products", "View Products"],
+  },
 ] as const;
 
 export type PermissionResource = (typeof ALL_PERMISSIONS)[number]["resource"];
@@ -62,10 +66,8 @@ export const PUBLIC_DASHBOARD_ROUTES = [
   "/calendar",
   "/reminders",
   "/chat",
-  "/settings",
   "/settings/profile",
   "/settings/security",
-  "/quotations",
 ];
 
 /**
@@ -107,6 +109,9 @@ export const PERMISSION_ROUTE_MAP: Record<string, string> = {
   // Quotations
   "Quotations:Create Quotation": "/quotations",
   "Quotations:View Quotations": "/quotations",
+  // Products
+  "Products:Manage Products": "/products",
+  "Products:View Products": "/products",
   // Transform Studio
   "Transform Studio:Use Transform Studio": "/transform",
   "Transform Studio:Review & Approve Jobs": "/transform",

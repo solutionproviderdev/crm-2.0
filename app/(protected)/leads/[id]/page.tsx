@@ -11,6 +11,7 @@ import {
   getDepartments,
 } from "@/app/actions/leads";
 import { getCurrentUser } from "@/app/actions/auth";
+import { getQuotationsByLeadId } from "@/app/actions/quotations";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -32,6 +33,7 @@ async function LeadDetailsContent({ id }: { id: string }) {
     lifecycleTransitionsRes,
     lifecycleTimelineRes,
     departmentsRes,
+    quotationsRes,
   ] = await Promise.all([
     getLeadDetails(id, { userId: user?.id, isAdmin: user?.type === "Admin" }),
     getAllActiveUsers(),
@@ -39,6 +41,7 @@ async function LeadDetailsContent({ id }: { id: string }) {
     getLifecycleTransitionRules(),
     getLeadLifecycleTimeline(id),
     getDepartments(),
+    getQuotationsByLeadId(id),
   ]);
 
   if (!result.success || !result.data) notFound();
@@ -53,6 +56,7 @@ async function LeadDetailsContent({ id }: { id: string }) {
     ? lifecycleTimelineRes.data
     : { statusHistory: [], assignments: [] };
   const departments = departmentsRes.success ? departmentsRes.data : [];
+  const quotations = quotationsRes.success ? quotationsRes.data : [];
 
   return (
     <LifecycleRecordDetailShell
@@ -62,6 +66,7 @@ async function LeadDetailsContent({ id }: { id: string }) {
       lifecycleTransitionRules={lifecycleTransitionRules}
       timeline={timeline}
       departments={departments}
+      quotations={quotations}
     />
   );
 }

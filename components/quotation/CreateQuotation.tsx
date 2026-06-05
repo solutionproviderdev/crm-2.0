@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { Group as PanelGroup, Panel as ResizablePanel, Separator as PanelResizeHandle } from 'react-resizable-panels';
 import {
@@ -9,7 +9,17 @@ import {
 } from 'lucide-react';
 import { QuotationRootState } from '@/store';
 import { useDispatch, useSelector } from 'react-redux';
-import { resetQuotation, createQuotationVariants, loadSavedQuotation } from '@/store/slices/quotation';
+import {
+  resetQuotation,
+  createQuotationVariants as createLocalQuotationVariants,
+  createSeriesQuotationVariant,
+  loadSavedQuotation,
+  upsertSavedQuotation,
+} from '@/store/slices/quotation';
+import {
+  createQuotationVariants as createDatabaseQuotationVariants,
+  saveQuotationDraft,
+} from '@/app/actions/quotations';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -22,7 +32,9 @@ import QuotationPreview from '@/components/quotation/QuotationPreview';
 import QuotationForm from '@/components/quotation/QuotationForm';
 import QuotationVariantComparison from '@/components/quotation/QuotationVariantComparison';
 import { QuotationItem, PreviewQuotationItem, SavedQuotation } from '@/components/quotation/types';
+import { mapDatabaseQuotationToSavedQuotation } from '@/components/quotation/QuotationDatabaseBridge';
 import { GlobalSeries } from '@/store/slices/products';
+import type { SaveQuotationInput } from '@/lib/types';
 import { toast } from 'sonner';
 
 const convertToPreviewItem = (item: QuotationItem): PreviewQuotationItem => ({
@@ -43,6 +55,62 @@ const getSavedQuotationTotal = (quotation: SavedQuotation) => {
 };
 
 const formatCurrency = (value: number) => `৳${Math.round(value || 0).toLocaleString()}`;
+
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+const buildSaveInputFromSavedQuotation = (
+  quotation: SavedQuotation,
+  databaseId?: string,
+): SaveQuotationInput => {
+  const subtotal = quotation.quotationItems.reduce((sum, item) => sum + (Number(item.totalPrice) || 0), 0);
+  const transportation = quotation.transportationCost !== null
+    ? quotation.transportationCost
+    : quotation.transportationLocation === 'inside' ? 5500 : 15500;
+  const discount = quotation.hasDiscount ? quotation.discountAmount : 0;
+  const total = subtotal + transportation - discount;
+
+  return {
+    id: databaseId || quotation.databaseId,
+    lead_id: quotation.leadId,
+    quotation_no: quotation.quotationDetails.quotationNumber,
+    status: 'draft',
+    quotation_details: quotation.quotationDetails,
+    client_info: quotation.clientInfo,
+    transportation_location: quotation.transportationLocation,
+    transportation_cost: quotation.transportationCost,
+    has_discount: quotation.hasDiscount,
+    discount_amount: quotation.discountAmount,
+    subtotal,
+    total,
+    global_series_id: quotation.globalSeriesId ?? null,
+    global_series_name: quotation.globalSeriesName ?? null,
+    variant_group_id: quotation.variantGroupId ?? null,
+    variant_name: quotation.variantName ?? null,
+    variant_type: quotation.variantType ?? null,
+    created_from_quotation_id: quotation.createdFromQuotationId ?? null,
+    variant_apply_result: quotation.variantApplyResult ?? null,
+    items: quotation.quotationItems.map((item, index) => ({
+      sort_order: index,
+      is_manual: Boolean(item.isManual),
+      product_id: item.productId || null,
+      product_name: item.productName || '',
+      series_id: item.seriesId || null,
+      global_series_id: item.globalSeriesId || null,
+      series_name: item.seriesName || '',
+      specification_id: item.specificationId || null,
+      application_area: item.applicationArea || '',
+      application_name: item.applicationName || '',
+      quantity_type: item.quantityType || 'SQFT',
+      quantity: Number(item.quantity ?? 1) || 0,
+      unit_price: Number(item.unitPrice ?? item.pricePerSqft) || 0,
+      sqft: Number(item.sqft) || 0,
+      price_per_sqft: Number(item.pricePerSqft) || 0,
+      total_price: Number(item.totalPrice) || 0,
+      description: item.description || '',
+      note: item.note || '',
+    })),
+  };
+};
 
 const getVariantDisplayName = (quotation?: SavedQuotation) => {
   if (!quotation) return 'Base';
@@ -82,6 +150,10 @@ const CreateQuotation: React.FC = () => {
   const [variantDialogOpen, setVariantDialogOpen] = useState(false);
   const [selectedVariantSeriesIds, setSelectedVariantSeriesIds] = useState<string[]>([]);
   const [previewMode, setPreviewMode] = useState<'preview' | 'compare'>('preview');
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
+  const saveRequestRef = useRef(0);
+  const lastSavedSignatureRef = useRef('');
+  const autosavePayloadRef = useRef<SaveQuotationInput | null>(null);
 
   const quotationData = useSelector((state: QuotationRootState) => state.quotation);
   const products = useSelector((state: QuotationRootState) => state.products.products);
@@ -113,6 +185,71 @@ const CreateQuotation: React.FC = () => {
   const discount = quotationData.hasDiscount ? quotationData.discountAmount : 0;
   const total = subtotal + transportation - discount;
 
+  const currentSessionQuotation: SavedQuotation | null = quotationData.leadId
+    ? {
+        id: currentQuotationId,
+        databaseId: currentSavedQuotation?.databaseId,
+        leadId: quotationData.leadId,
+        clientInfo: quotationData.clientInfo,
+        quotationDetails: quotationData.quotationDetails,
+        quotationItems: quotationData.quotationItems,
+        transportationLocation: quotationData.transportationLocation,
+        transportationCost: quotationData.transportationCost,
+        hasDiscount: quotationData.hasDiscount,
+        discountAmount: quotationData.discountAmount,
+        globalSeriesId: quotationData.globalSeriesId,
+        globalSeriesName: quotationData.globalSeriesName,
+        variantGroupId: currentSavedQuotation?.variantGroupId,
+        variantName: currentSavedQuotation?.variantName,
+        variantType: currentSavedQuotation?.variantType,
+        createdFromQuotationId: currentSavedQuotation?.createdFromQuotationId,
+        variantApplyResult: currentSavedQuotation?.variantApplyResult,
+        createdAt: currentSavedQuotation?.createdAt ?? new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }
+    : null;
+  const autosavePayload = currentSessionQuotation
+    ? buildSaveInputFromSavedQuotation(currentSessionQuotation)
+    : null;
+  const autosaveSignature = autosavePayload
+    ? JSON.stringify({ ...autosavePayload, id: undefined })
+    : '';
+
+  useEffect(() => {
+    autosavePayloadRef.current = autosavePayload;
+  }, [autosavePayload]);
+
+  useEffect(() => {
+    if (!autosaveSignature) {
+      return;
+    }
+
+    if (lastSavedSignatureRef.current === autosaveSignature) return;
+
+    const timeout = window.setTimeout(async () => {
+      const payload = autosavePayloadRef.current;
+      if (!payload) return;
+      const requestId = saveRequestRef.current + 1;
+      saveRequestRef.current = requestId;
+      setSaveStatus('saving');
+
+      const result = await saveQuotationDraft(payload);
+      if (saveRequestRef.current !== requestId) return;
+
+      if (!result.success) {
+        setSaveStatus('error');
+        toast.error(result.error || 'Quotation could not be saved.');
+        return;
+      }
+
+      lastSavedSignatureRef.current = autosaveSignature;
+      dispatch(upsertSavedQuotation(mapDatabaseQuotationToSavedQuotation(result.data)));
+      setSaveStatus('saved');
+    }, 900);
+
+    return () => window.clearTimeout(timeout);
+  }, [autosaveSignature, dispatch]);
+
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: `Quotation-${quotationData.quotationDetails.quotationNumber}`,
@@ -129,6 +266,7 @@ const CreateQuotation: React.FC = () => {
   const handleReset = () => {
     if (confirm('Are you sure you want to reset the quotation? All unsaved changes will be lost.')) {
       dispatch(resetQuotation());
+      setSaveStatus('idle');
       setPreviewMode('preview');
     }
   };
@@ -154,10 +292,56 @@ const CreateQuotation: React.FC = () => {
     if (!quotationData.leadId) { toast.error('Please select a lead before creating variants.'); return; }
     if (quotationData.quotationItems.length === 0) { toast.error('Add quotation items before creating variants.'); return; }
     if (selectedVariantSeriesIds.length === 0) { toast.error('Select at least one series.'); return; }
-    dispatch(createQuotationVariants({ globalSeriesIds: selectedVariantSeriesIds, products, globalSeries: activeGlobalSeries }));
+
+    const now = new Date().toISOString();
+    const baseQuotation: SavedQuotation = currentSavedQuotation ?? {
+      id: currentQuotationId,
+      leadId: quotationData.leadId,
+      clientInfo: quotationData.clientInfo,
+      quotationDetails: quotationData.quotationDetails,
+      quotationItems: quotationData.quotationItems,
+      transportationLocation: quotationData.transportationLocation,
+      transportationCost: quotationData.transportationCost,
+      hasDiscount: quotationData.hasDiscount,
+      discountAmount: quotationData.discountAmount,
+      globalSeriesId: quotationData.globalSeriesId,
+      globalSeriesName: quotationData.globalSeriesName,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const variantGroupId = baseQuotation.variantGroupId ?? `${baseQuotation.id}-variants`;
+    const markedBase: SavedQuotation = {
+      ...baseQuotation,
+      variantGroupId,
+      variantType: 'base',
+      variantName: baseQuotation.variantName ?? 'Base',
+      updatedAt: now,
+    };
+    const selectedSeries = selectedVariantSeriesIds
+      .map(seriesId => activeGlobalSeries.find(series => series.id === seriesId && series.isActive))
+      .filter((series): series is GlobalSeries => Boolean(series));
+    const variants = selectedSeries.map(series =>
+      createSeriesQuotationVariant(markedBase, products, series, variantGroupId),
+    );
+
+    dispatch(createLocalQuotationVariants({ globalSeriesIds: selectedVariantSeriesIds, products, globalSeries: activeGlobalSeries }));
     setVariantDialogOpen(false);
     setPreviewMode('compare');
     toast.success(`${selectedVariantSeriesIds.length} variant${selectedVariantSeriesIds.length === 1 ? '' : 's'} created.`);
+
+    void createDatabaseQuotationVariants({
+      base: buildSaveInputFromSavedQuotation(markedBase),
+      variants: variants.map(variant => buildSaveInputFromSavedQuotation(variant)),
+    }).then(result => {
+      if (!result.success) {
+        toast.error(result.error || 'Quotation variants could not be saved.');
+        return;
+      }
+      result.data.forEach(quotation => {
+        dispatch(upsertSavedQuotation(mapDatabaseQuotationToSavedQuotation(quotation)));
+      });
+      toast.success('Quotation variants saved to Supabase.');
+    });
   };
 
   const handleOpenSavedQuotation = (id: string, loadedName?: string) => {
@@ -169,15 +353,37 @@ const CreateQuotation: React.FC = () => {
   const toggleButtonClass = (active: boolean) =>
     `h-8 w-8 p-0 text-xs border-slate-200 ${active ? 'bg-slate-100 text-slate-900 hover:bg-slate-100 border-slate-300' : 'bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`;
 
-  const ActionToolbar = () => (
+  const renderActionToolbar = () => (
     <div className="flex items-center justify-between gap-2 px-3 py-2 bg-white border-b border-slate-200 print:hidden shrink-0 flex-wrap">
       <div className="flex items-center gap-2 min-w-fit">
         <Button onClick={handleReset} variant="outline" size="sm" className="h-8 w-8 rounded-md p-0 text-slate-700 border-slate-200 bg-white hover:bg-slate-50" title="New quotation">
           <RotateCcw className="w-3.5 h-3.5" />
         </Button>
-        <div className="flex h-8 items-center rounded-md border border-emerald-100 bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700">
-          <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-emerald-500" />
-          Auto-saved
+        <div className={`flex h-8 items-center rounded-md border px-2.5 text-[11px] font-medium ${
+          saveStatus === 'error'
+            ? 'border-red-200 bg-red-50 text-red-700'
+            : saveStatus === 'saving'
+              ? 'border-amber-200 bg-amber-50 text-amber-700'
+              : saveStatus === 'saved'
+                ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
+                : 'border-slate-200 bg-slate-50 text-slate-600'
+        }`}>
+          <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${
+            saveStatus === 'error'
+              ? 'bg-red-500'
+              : saveStatus === 'saving'
+                ? 'bg-amber-500'
+                : saveStatus === 'saved'
+                  ? 'bg-emerald-500'
+                  : 'bg-slate-400'
+          }`} />
+          {saveStatus === 'error'
+            ? 'Save failed'
+            : saveStatus === 'saving'
+              ? 'Saving...'
+              : saveStatus === 'saved'
+                ? 'Saved'
+                : 'Select lead to save'}
         </div>
       </div>
 
@@ -262,7 +468,7 @@ const CreateQuotation: React.FC = () => {
           <>
             <PanelResizeHandle className="w-1.5 mx-0.5 bg-slate-200 hover:bg-slate-300 active:bg-slate-400 rounded cursor-col-resize transition-colors print:hidden" />
             <ResizablePanel minSize={30} defaultSize={50} className="print:hidden flex flex-col">
-              <ActionToolbar />
+              {renderActionToolbar()}
               <div className="flex-1 bg-gray-100 p-3 overflow-hidden">
                 <div className="h-full flex flex-col">
                   <div className="flex-1 bg-white rounded-lg shadow-sm overflow-auto scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
@@ -285,7 +491,7 @@ const CreateQuotation: React.FC = () => {
 
         {!showPreview && (
           <div className="absolute top-0 right-0 z-20 print:hidden">
-            <ActionToolbar />
+            {renderActionToolbar()}
           </div>
         )}
       </PanelGroup>

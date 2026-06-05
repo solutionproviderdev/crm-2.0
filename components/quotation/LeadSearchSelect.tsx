@@ -25,6 +25,7 @@ export function LeadSearchSelect({ value, selectedName, onSelect, onClear }: Lea
   const [results, setResults] = useState<LeadOption[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -39,17 +40,23 @@ export function LeadSearchSelect({ value, selectedName, onSelect, onClear }: Lea
   }, []);
 
   const search = async (q: string) => {
-    if (!q.trim() || q.trim().length < 2) { setResults([]); setOpen(false); return; }
+    if (!q.trim() || q.trim().length < 2) { setResults([]); setError(''); setOpen(false); return; }
     setLoading(true);
+    setError('');
     try {
       const res = await fetch(`/api/leads/search?q=${encodeURIComponent(q)}`);
-      if (res.ok) {
-        const data = await res.json();
+      const data = await res.json();
+      if (!res.ok) {
+        setResults([]);
+        setError(data.error || 'Lead search failed');
+      } else {
         setResults(data.leads || []);
-        setOpen(true);
       }
+      setOpen(true);
     } catch {
       setResults([]);
+      setError('Lead search failed');
+      setOpen(true);
     } finally {
       setLoading(false);
     }
@@ -133,7 +140,13 @@ export function LeadSearchSelect({ value, selectedName, onSelect, onClear }: Lea
         </div>
       )}
 
-      {open && !loading && query.length >= 2 && results.length === 0 && (
+      {open && !loading && error && (
+        <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-background border border-border rounded-md shadow-lg px-3 py-4 text-center text-sm text-destructive">
+          {error}
+        </div>
+      )}
+
+      {open && !loading && !error && query.length >= 2 && results.length === 0 && (
         <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-background border border-border rounded-md shadow-lg px-3 py-4 text-center text-sm text-muted-foreground">
           No leads found for &quot;{query}&quot;
         </div>

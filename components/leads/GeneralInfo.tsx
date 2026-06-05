@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Lead } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -56,9 +57,11 @@ export function GeneralInfo({
               users={allUsers}
               variant="compact"
             />
-            <Button className="bg-[var(--brand-primary)] hover:bg-[var(--brand-secondary)] text-xs h-9 gap-2">
-              <Plus className="w-4 h-4" />
-              Create Quotation
+            <Button className="bg-[var(--brand-primary)] hover:bg-[var(--brand-secondary)] text-xs h-9 gap-2" asChild>
+              <Link href={`/quotations?leadId=${lead.id}`}>
+                <Plus className="w-4 h-4" />
+                Create Quotation
+              </Link>
             </Button>
           </div>
         </CardHeader>

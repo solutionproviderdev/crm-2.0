@@ -92,6 +92,7 @@ export interface QuotationDetails {
 
 export interface SavedQuotation {
   id: string;
+  databaseId?: string;
   leadId: string;         // ← renamed from projectId
   clientInfo: ClientInfo;
   quotationDetails: QuotationDetails;

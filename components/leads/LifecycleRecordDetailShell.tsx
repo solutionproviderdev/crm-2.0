@@ -36,6 +36,7 @@ import type {
   Lead,
   LeadEventType,
   LeadLifecycleTimeline,
+  LeadQuotationSummary,
   LifecycleStageCode,
   LifecycleStatusGroup,
   LifecycleTransitionRule,
@@ -52,6 +53,7 @@ import { LeadFollowUpTab } from "./tabs/LeadFollowUpTab";
 import { LeadFinanceTab } from "./tabs/LeadFinanceTab";
 import { LeadCallLogTab } from "./tabs/LeadCallLogTab";
 import { AssignmentPanel } from "./AssignmentPanel";
+import { LeadQuotationsPanel } from "./LeadQuotationsPanel";
 
 interface LifecycleRecordDetailShellProps {
   lead: Lead;
@@ -60,6 +62,7 @@ interface LifecycleRecordDetailShellProps {
   lifecycleTransitionRules: LifecycleTransitionRule[];
   timeline: LeadLifecycleTimeline;
   departments: Department[];
+  quotations: LeadQuotationSummary[];
 }
 
 interface LifecycleContext {
@@ -118,6 +121,7 @@ export function LifecycleRecordDetailShell({
   lifecycleTransitionRules,
   timeline,
   departments,
+  quotations,
 }: LifecycleRecordDetailShellProps) {
   const context = getLifecycleContext(lead, users, lifecycleStatusGroups);
 
@@ -135,6 +139,7 @@ export function LifecycleRecordDetailShell({
               lifecycleTransitionRules={lifecycleTransitionRules}
               stageCode={context.stageCode}
               timeline={timeline}
+              quotations={quotations}
             />
           </section>
 
@@ -235,6 +240,7 @@ function StageTabs({
   lifecycleTransitionRules,
   stageCode,
   timeline,
+  quotations,
 }: {
   lead: Lead;
   users: User[];
@@ -242,6 +248,7 @@ function StageTabs({
   lifecycleTransitionRules: LifecycleTransitionRule[];
   stageCode: LifecycleStageCode;
   timeline: LeadLifecycleTimeline;
+  quotations: LeadQuotationSummary[];
 }) {
   const tabs = getTabsForStage(stageCode);
 
@@ -275,7 +282,7 @@ function StageTabs({
         <MeetingList meetings={lead.meetings || []} leadId={lead.id} />
       </TabsContent>
       <TabsContent value="quotation" className="m-0">
-        <PlaceholderPanel icon={FileText} title="Quotation" text="Quotation records will attach here as the client workflow matures." />
+        <LeadQuotationsPanel lead={lead} quotations={quotations} />
       </TabsContent>
       <TabsContent value="measurement" className="m-0">
         <PlaceholderPanel icon={Ruler} title="Measurement" text="Measurement schedule and completion details will live here." />

@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BarChart3, Bell, CalendarDays, Columns3, FileText, Inbox, LayoutDashboard, MessagesSquare, Settings, Users } from 'lucide-react';
+import { BarChart3, Bell, CalendarDays, Columns3, FileText, Inbox, LayoutDashboard, MessagesSquare, Package, Settings, Users } from 'lucide-react';
 import { logout } from '@/app/actions/auth';
 import type { User } from '@/lib/types';
 import type { PermissionMap } from '@/lib/permissions';
@@ -24,6 +24,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
 	{ name: 'Pipeline', href: '/pipeline/leads', alternateHrefs: ['/pipeline', '/clients', '/projects'], icon: Columns3 },
 	{ name: 'Leads', href: '/leads', alternateHrefs: [], icon: Users },
 	{ name: 'Quotations', href: '/quotations', icon: FileText },
+	{ name: 'Products', href: '/products', icon: Package },
 	{ name: 'Reminders', href: '/reminders', icon: Bell },
 	{ name: 'Calendar', href: '/calendar', alternateHrefs: ['/meetings', '/meetings/slots'], icon: CalendarDays },
 	{ name: 'Reports', href: '/reports', alternateHrefs: ['/reports/lifecycle', '/reports/conversion'], icon: BarChart3 },
@@ -64,9 +65,9 @@ export function DashboardShell({ user, settings, children }: Props) {
 	}, [searchParams, router]);
 
 	// Filter nav items based on role permissions.
-	// PUBLIC items (Dashboard, Chat, Reminders) always show.
+	// Public workspace items always show. Domain modules use role permissions.
 	// All other items require at least one matching permission.
-	const ALWAYS_VISIBLE = new Set(['Dashboard', 'Workspace', 'Pipeline', 'Reminders', 'Calendar', 'Chat', 'Quotations']);
+	const ALWAYS_VISIBLE = new Set(['Dashboard', 'Workspace', 'Pipeline', 'Reminders', 'Calendar', 'Chat']);
 
 	const visibleNavItems = ALL_NAV_ITEMS.map(item => {
 		// Always visible items — no permission required

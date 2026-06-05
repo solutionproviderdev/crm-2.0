@@ -13,6 +13,15 @@ export const CACHE_TAGS = {
   LEAD_DETAILS: (id: string) => `lead:${id}`,
   LEAD_STATUS_COUNTS: "leads:status-counts",
   LEAD_ACTIVITY: (leadId: string) => `lead:${leadId}:activity`,
+  LEAD_QUOTATIONS: (leadId: string) => `lead:${leadId}:quotations`,
+
+  // ── Quotation data ──────────────────────────────────────────────────────
+  QUOTATIONS: "quotations",
+  QUOTATION: (id: string) => `quotation:${id}`,
+
+  // ── Product catalog data ────────────────────────────────────────────────
+  PRODUCT_CATALOG: "product-catalog",
+  PRODUCT: (id: string) => `product:${id}`,
 
   // ── Meeting data ────────────────────────────────────────────────────────
   MEETINGS: "meetings",

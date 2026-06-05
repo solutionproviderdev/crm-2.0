@@ -252,6 +252,202 @@ export interface WorkspaceMeasurementItem {
   measurement_user?: Pick<User, "id" | "name" | "profile_picture"> | null;
 }
 
+export type QuotationStatus =
+  | "draft"
+  | "sent"
+  | "revised"
+  | "approved"
+  | "rejected"
+  | "expired";
+
+export type QuotationTransportationLocation = "inside" | "outside";
+export type QuotationVariantType = "base" | "series";
+export type QuotationQuantityType = "SQFT" | "NOS" | "JOB";
+export type QuotationSkippedItemReason =
+  | "manual-unmatched"
+  | "missing-product"
+  | "target-series-unavailable";
+
+export interface QuotationClientInfoSnapshot {
+  name: string;
+  phone: string;
+  email: string;
+  address: string;
+  projectLocation: string;
+}
+
+export interface QuotationDetailsSnapshot {
+  quotationNumber: string;
+  date: string;
+  validUntil: string;
+  notes: string;
+  terms: string;
+}
+
+export interface QuotationVariantApplyResult {
+  updatedCount: number;
+  skippedItems: {
+    id: string;
+    label: string;
+    reason: QuotationSkippedItemReason;
+  }[];
+}
+
+export interface QuotationRecord {
+  id: string;
+  lead_id: string;
+  client_id: string | null;
+  quotation_no: string | null;
+  amount: number | null;
+  status: QuotationStatus;
+  sent_at: string | null;
+  approved_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  quotation_details: Partial<QuotationDetailsSnapshot> | Record<string, unknown>;
+  client_info: Partial<QuotationClientInfoSnapshot> | Record<string, unknown>;
+  transportation_location: QuotationTransportationLocation;
+  transportation_cost: number | null;
+  has_discount: boolean;
+  discount_amount: number;
+  subtotal: number;
+  total: number;
+  global_series_id: string | null;
+  global_series_name: string | null;
+  variant_group_id: string | null;
+  variant_name: string | null;
+  variant_type: QuotationVariantType | null;
+  created_from_quotation_id: string | null;
+  variant_apply_result: QuotationVariantApplyResult | Record<string, unknown> | null;
+  last_opened_at: string | null;
+  // joined
+  lead?: Pick<Lead, "id" | "cid" | "name"> | null;
+  created_by_user?: Pick<User, "id" | "name" | "profile_picture"> | null;
+}
+
+export interface QuotationItemRecord {
+  id: string;
+  quotation_id: string;
+  sort_order: number;
+  is_manual: boolean;
+  product_id: string | null;
+  product_name: string;
+  series_id: string | null;
+  global_series_id: string | null;
+  series_name: string;
+  specification_id: string | null;
+  application_area: string;
+  application_name: string;
+  quantity_type: QuotationQuantityType;
+  quantity: number;
+  unit_price: number;
+  sqft: number;
+  price_per_sqft: number;
+  total_price: number;
+  description: string;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuotationWithItems extends QuotationRecord {
+  quotation_items: QuotationItemRecord[];
+}
+
+export interface LeadQuotationSummary {
+  id: string;
+  lead_id: string;
+  quotation_no: string | null;
+  status: QuotationStatus;
+  amount: number | null;
+  subtotal: number;
+  total: number;
+  variant_group_id: string | null;
+  variant_name: string | null;
+  variant_type: QuotationVariantType | null;
+  sent_at: string | null;
+  approved_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  created_by_user?: Pick<User, "id" | "name" | "profile_picture"> | null;
+  item_count?: number;
+}
+
+export type SaveQuotationItemInput = Omit<
+  QuotationItemRecord,
+  "id" | "quotation_id" | "created_at" | "updated_at"
+> & {
+  id?: string;
+};
+
+export interface SaveQuotationInput {
+  id?: string;
+  lead_id: string;
+  client_id?: string | null;
+  quotation_no: string;
+  status?: QuotationStatus;
+  sent_at?: string | null;
+  approved_at?: string | null;
+  quotation_details: QuotationDetailsSnapshot;
+  client_info: QuotationClientInfoSnapshot;
+  transportation_location: QuotationTransportationLocation;
+  transportation_cost: number | null;
+  has_discount: boolean;
+  discount_amount: number;
+  subtotal: number;
+  total: number;
+  global_series_id?: string | null;
+  global_series_name?: string | null;
+  variant_group_id?: string | null;
+  variant_name?: string | null;
+  variant_type?: QuotationVariantType | null;
+  created_from_quotation_id?: string | null;
+  variant_apply_result?: QuotationVariantApplyResult | null;
+  items: SaveQuotationItemInput[];
+}
+
+export type UpdateQuotationStatusInput = Pick<QuotationRecord, "id" | "status"> & {
+  sent_at?: string | null;
+  approved_at?: string | null;
+};
+
+export interface ProductGlobalSeriesRecord {
+  id: string;
+  name: string;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductCatalogProductRecord {
+  id: string;
+  name: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductCatalogSeriesRecord {
+  id: string;
+  product_id: string;
+  global_series_id: string;
+  name: string;
+  description: string;
+  price_per_sqft: number;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductCatalogPayload {
+  products: ProductCatalogProductRecord[];
+  productSeries: ProductCatalogSeriesRecord[];
+  globalSeries: ProductGlobalSeriesRecord[];
+}
+
 export interface WorkspaceInboxData {
   myTasks: WorkspaceLeadSummary[];
   unassignedRecords: WorkspaceLeadSummary[];

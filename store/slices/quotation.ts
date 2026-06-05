@@ -128,6 +128,7 @@ const buildCurrentSavedQuotation = (state: QuotationState, id = state.quotationD
   const existing = state.savedQuotations.find(q => q.id === id);
   return {
     id,
+    databaseId: existing?.databaseId,
     leadId: state.leadId,
     clientInfo: { ...state.clientInfo },
     quotationDetails: { ...state.quotationDetails },
@@ -211,6 +212,7 @@ function syncStateToSaved(state: QuotationState, explicitId?: string) {
 
   const newQuotation: SavedQuotation = {
     id,
+    databaseId: undefined,
     leadId: state.leadId,
     clientInfo: state.clientInfo,
     quotationDetails: state.quotationDetails,
@@ -230,6 +232,7 @@ function syncStateToSaved(state: QuotationState, explicitId?: string) {
   if (index !== -1) {
     const existing = state.savedQuotations[index];
     newQuotation.createdAt = existing.createdAt;
+    newQuotation.databaseId = existing.databaseId;
     newQuotation.variantGroupId = existing.variantGroupId;
     newQuotation.variantName = existing.variantName;
     newQuotation.variantType = existing.variantType;
@@ -296,21 +299,18 @@ const quotationSlice = createSlice({
       syncStateToSaved(state);
     },
     setLeadId: (state, action: PayloadAction<SetLeadPayload>) => {
-      const leadId = typeof action.payload === 'object' && action.payload !== null
-        ? (action.payload as any).leadId
-        : action.payload;
-      const products = typeof action.payload === 'object' && action.payload !== null
-        ? (action.payload as any).products
-        : undefined;
-      const clientName = typeof action.payload === 'object' && action.payload !== null
-        ? (action.payload as any).clientName
-        : undefined;
-      const clientPhone = typeof action.payload === 'object' && action.payload !== null
-        ? (action.payload as any).clientPhone
-        : undefined;
-      const clientAddress = typeof action.payload === 'object' && action.payload !== null
-        ? (action.payload as any).clientAddress
-        : undefined;
+      const payload = typeof action.payload === 'object' && action.payload !== null
+        ? action.payload
+        : null;
+      const leadId: string | null = payload
+        ? payload.leadId
+        : typeof action.payload === 'string'
+          ? action.payload
+          : null;
+      const products = payload?.products;
+      const clientName = payload?.clientName;
+      const clientPhone = payload?.clientPhone;
+      const clientAddress = payload?.clientAddress;
 
       state.leadId = leadId;
 
@@ -404,6 +404,14 @@ const quotationSlice = createSlice({
     addSavedQuotation: (state, action: PayloadAction<SavedQuotation>) => {
       state.savedQuotations.push(action.payload);
     },
+    upsertSavedQuotation: (state, action: PayloadAction<SavedQuotation>) => {
+      const index = state.savedQuotations.findIndex(q =>
+        q.id === action.payload.id ||
+        (q.databaseId && q.databaseId === action.payload.databaseId),
+      );
+      if (index === -1) state.savedQuotations.push(action.payload);
+      else state.savedQuotations[index] = action.payload;
+    },
     reorderQuotationItem: (state, action: PayloadAction<{ fromIndex: number; toIndex: number }>) => {
       const { fromIndex, toIndex } = action.payload;
       if (fromIndex < 0 || toIndex < 0 || fromIndex >= state.quotationItems.length || toIndex >= state.quotationItems.length || fromIndex === toIndex) return;
@@ -448,7 +456,7 @@ export const {
   updateQuotationItem, removeQuotationItem, setTransportationLocation,
   setHasDiscount, setDiscountAmount, setTransportationCost, setGlobalSeries,
   setLeadId, saveCurrentQuotation, createQuotationVariants, addSavedQuotation,
-  reorderQuotationItem, deleteSavedQuotation, loadSavedQuotation, resetQuotation,
+  upsertSavedQuotation, reorderQuotationItem, deleteSavedQuotation, loadSavedQuotation, resetQuotation,
 } = quotationSlice.actions;
 
 export default quotationSlice.reducer;

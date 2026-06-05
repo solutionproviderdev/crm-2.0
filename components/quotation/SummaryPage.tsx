@@ -69,7 +69,7 @@ const SummaryPage: React.FC<SummaryPageProps> = ({
 							<p className="text-xs text-gray-800 font-semibold">
 								{clientInfo.name || ''}
 								{clientInfo.phone && (
-									<span className="text-gray-600">
+									<span className="ml-1 text-gray-600">
 										({clientInfo.phone || ''})
 									</span>
 								)}
@@ -82,7 +82,7 @@ const SummaryPage: React.FC<SummaryPageProps> = ({
 						</div>
 
 						<p className="text-xs text-gray-600">
-							<span className="font-semibold">Project Location:</span>
+							<span className="font-semibold">Project Location: </span>
 							{clientInfo.address || ''}
 						</p>
 						<p className="text-xs text-gray-600">

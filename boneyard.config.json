@@ -1,0 +1,14 @@
+{
+  "breakpoints": [375, 768, 1280],
+  "out": "./components/products/bones",
+  "routes": ["/products"],
+  "wait": 1000,
+  "color": "#e5e7eb",
+  "darkColor": "#27272a",
+  "animate": "shimmer",
+  "shimmerColor": "#f3f4f6",
+  "darkShimmerColor": "#3f3f46",
+  "speed": "1.8s",
+  "shimmerAngle": 110,
+  "transition": 180
+}

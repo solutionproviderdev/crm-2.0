@@ -1,3 +1,4 @@
+@import url('https://cdn.jsdelivr.net/npm/segoe-fonts@1.0.1/segoe-fonts.min.css');
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
 @import 'tailwindcss';
 
@@ -198,4 +199,8 @@ body {
   .dark :where(.hover\:bg-gray-50:hover, .hover\:bg-gray-100:hover, .hover\:bg-slate-100:hover) {
     background-color: color-mix(in srgb, var(--muted) 86%, var(--foreground) 8%);
   }
+}
+
+.font-segoe {
+  font-family: 'Segoe UI', 'Segoe UI Variable Static Display', 'Segoe UI Variable', 'Inter', sans-serif;
 }

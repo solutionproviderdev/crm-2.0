@@ -405,7 +405,7 @@ export async function updateLeadProjectStatus(
   // status so the DB history trigger fires when current_status_id changes.
   const [{ data: prev }, { data: ongoingStatus }] = await Promise.all([
     supabase.from("leads").select("project_status").eq("id", leadId).single(),
-    adminClient.from("pipeline_statuses").select("id, stage_id").eq("name", "Ongoing").single(),
+    createAdminClient().from("pipeline_statuses").select("id, stage_id").eq("name", "Ongoing").single(),
   ]);
 
   const { error } = await supabase

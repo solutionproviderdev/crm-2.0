@@ -418,6 +418,7 @@ export interface Lead {
   created_at: string;
   updated_at: string;
   // joined
+  current_owner?: User | null;
   sales_executive?: User | null;
   cre?: User | null;
   comments?: LeadComment[];

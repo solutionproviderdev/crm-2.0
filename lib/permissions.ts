@@ -44,6 +44,10 @@ export const ALL_PERMISSIONS = [
     resource: "Transform Studio",
     actions: ["Use Transform Studio", "Review & Approve Jobs", "Admin"],
   },
+  {
+    resource: "Quotations",
+    actions: ["Create Quotation", "View Quotations"],
+  },
 ] as const;
 
 export type PermissionResource = (typeof ALL_PERMISSIONS)[number]["resource"];
@@ -61,6 +65,7 @@ export const PUBLIC_DASHBOARD_ROUTES = [
   "/settings",
   "/settings/profile",
   "/settings/security",
+  "/quotations",
 ];
 
 /**
@@ -99,6 +104,9 @@ export const PERMISSION_ROUTE_MAP: Record<string, string> = {
   // Settings
   "Settings:Pipeline Settings": "/settings/pipeline",
   "Settings:Status Transitions": "/settings/status-transitions",
+  // Quotations
+  "Quotations:Create Quotation": "/quotations",
+  "Quotations:View Quotations": "/quotations",
   // Transform Studio
   "Transform Studio:Use Transform Studio": "/transform",
   "Transform Studio:Review & Approve Jobs": "/transform",

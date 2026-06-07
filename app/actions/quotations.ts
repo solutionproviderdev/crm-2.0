@@ -24,6 +24,16 @@ interface SaveQuotationVariantsInput {
   variants: SaveQuotationInput[];
 }
 
+export interface QuotationLeadSnapshot {
+  id: string;
+  cid: string;
+  name: string;
+  phone: string;
+  address: string;
+  source: string;
+  status: string;
+}
+
 interface SupabaseSessionContext {
   supabase: ReturnType<typeof createClient>;
   userId: string;
@@ -280,6 +290,7 @@ function revalidateQuotationData(leadId?: string | null, quotationId?: string | 
 }
 
 function formatLeadAddress(address: unknown) {
+  if (typeof address === "string") return address;
   if (!isPlainObject(address)) return "";
   return [
     address.address,
@@ -375,6 +386,37 @@ export async function getLatestQuotationForLead(
   leadId: string,
 ): Promise<ActionResult<QuotationWithItems | null>> {
   return loadLatestQuotationForLead(leadId);
+}
+
+export async function getLeadForQuotation(
+  leadId: string,
+): Promise<ActionResult<QuotationLeadSnapshot>> {
+  if (!leadId) return { success: false, error: "Lead id is required." };
+
+  const session = await getSessionContext();
+  if (!session.success) return session;
+
+  const { data: lead, error } = await session.data.supabase
+    .from("leads")
+    .select("id, cid, name, phones, address, source, status")
+    .eq("id", leadId)
+    .single();
+
+  if (error) return { success: false, error: error.message };
+  if (!lead) return { success: false, error: "Lead not found." };
+
+  return {
+    success: true,
+    data: {
+      id: lead.id,
+      cid: lead.cid || "",
+      name: lead.name || "",
+      phone: Array.isArray(lead.phones) ? String(lead.phones[0] || "") : "",
+      address: formatLeadAddress(lead.address),
+      source: lead.source || "",
+      status: lead.status || "",
+    },
+  };
 }
 
 export async function createQuotationForLead(

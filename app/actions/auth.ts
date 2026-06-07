@@ -1,7 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/utils/supabase/server";
 import type { ActionResult, User } from "@/lib/types";
 
@@ -78,11 +78,17 @@ export async function login(formData: FormData): Promise<ActionResult<User>> {
   return { success: true, data: user as User };
 }
 
-export async function logout(): Promise<void> {
+export async function logout(): Promise<ActionResult> {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  await supabase.auth.signOut();
-  redirect("/login");
+  const { error } = await supabase.auth.signOut();
+
+  if (error) {
+    return { success: false, error: error.message || "Failed to sign out" };
+  }
+
+  revalidatePath("/", "layout");
+  return { success: true, data: null };
 }
 
 export async function getCurrentUser(): Promise<User | null> {

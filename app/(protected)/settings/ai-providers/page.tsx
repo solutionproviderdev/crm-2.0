@@ -7,6 +7,8 @@ import { toast } from 'sonner'
 import { useUser } from '@/components/providers/UserProvider'
 import { getAIProviders, addAIProvider, toggleProvider, seedModelsForProvider } from '@/app/actions/transform'
 import type { TransformAIProvider } from '@/app/actions/transform'
+import type { PermissionMap } from '@/lib/permissions'
+import { isRouteAllowed } from '@/lib/permissions'
 
 export default function AIProvidersPage() {
   const { user } = useUser()
@@ -20,17 +22,33 @@ export default function AIProvidersPage() {
   const [apiKey, setApiKey]       = useState('')
   const [showKey, setShowKey]     = useState(false)
   const [isSaving, setIsSaving]   = useState(false)
+  const permissions = (user?.role?.permissions ?? {}) as PermissionMap
 
-  const reload = async () => {
-    setIsLoading(true)
+  const reload = async (showLoading = true) => {
+    if (showLoading) setIsLoading(true)
     const res = await getAIProviders()
     if (res.success) setProviders(res.data ?? [])
     setIsLoading(false)
   }
 
-  useEffect(() => { reload() }, [])
+  useEffect(() => {
+    let mounted = true
 
-  if (user?.type !== 'Admin') {
+    async function loadProviders() {
+      const res = await getAIProviders()
+      if (!mounted) return
+      if (res.success) setProviders(res.data ?? [])
+      setIsLoading(false)
+    }
+
+    void loadProviders()
+
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  if (!isRouteAllowed('/settings/ai-providers', permissions, user?.type === 'Admin')) {
     return (
       <div className="flex flex-col items-center justify-center h-64 text-center space-y-4">
         <div className="p-4 rounded-full bg-red-50 text-red-400">
@@ -180,7 +198,7 @@ export default function AIProvidersPage() {
         <div className="text-center py-16 border-2 border-dashed border-gray-200 rounded-2xl">
           <Cpu className="h-10 w-10 text-gray-300 mx-auto mb-3" />
           <p className="font-bold text-gray-500">No providers yet</p>
-          <p className="text-sm text-gray-400 mt-1">Click "Add Provider" to configure OpenAI</p>
+          <p className="text-sm text-gray-400 mt-1">Click &quot;Add Provider&quot; to configure OpenAI</p>
         </div>
       ) : (
         <div className="space-y-4">

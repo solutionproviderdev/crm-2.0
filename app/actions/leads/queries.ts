@@ -88,6 +88,7 @@ export async function getFilteredLeads(params: {
     .select(
       `
       *,
+      current_owner:users!leads_current_owner_id_fkey(id, name, profile_picture),
       sales_executive:users!leads_sales_executive_id_fkey(id, name, profile_picture),
       cre:users!leads_cre_id_fkey(id, name, profile_picture),
       comments:lead_comments(id, comment, created_at),
@@ -99,7 +100,7 @@ export async function getFilteredLeads(params: {
 
   // ── Non-admin data scoping ────────────────────────────────────────────────
   if (!isAdmin && userId) {
-    query = query.or(`cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
+    query = query.or(`current_owner_id.eq.${userId},cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
   }
 
   if (search) {
@@ -205,7 +206,7 @@ export async function getLeadStatusCounts(params?: {
   let query = supabase.from("leads").select("status");
 
   if (!isAdmin && userId) {
-    query = query.or(`cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
+    query = query.or(`current_owner_id.eq.${userId},cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
   }
 
   const { data, error } = await query;
@@ -238,10 +239,6 @@ export async function getLeadDetails(
   id: string,
   params?: { userId?: string; isAdmin?: boolean }
 ): Promise<ActionResult<Lead>> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag(CACHE_TAGS.LEAD_DETAILS(id));
-
   const supabase = createAdminClient();
 
   let query = supabase
@@ -249,6 +246,7 @@ export async function getLeadDetails(
     .select(
       `
       *,
+      current_owner:users!leads_current_owner_id_fkey(id, name, profile_picture),
       sales_executive:users!leads_sales_executive_id_fkey(id, name, profile_picture),
       cre:users!leads_cre_id_fkey(id, name, profile_picture)
     `
@@ -257,7 +255,7 @@ export async function getLeadDetails(
 
   // ── Non-admin data scoping ────────────────────────────────────────────────
   if (params?.isAdmin === false && params?.userId) {
-    query = query.or(`cre_id.eq.${params.userId},sales_executive_id.eq.${params.userId}`);
+    query = query.or(`current_owner_id.eq.${params.userId},cre_id.eq.${params.userId},sales_executive_id.eq.${params.userId}`);
   }
 
   const { data: lead, error: leadErr } = await query.single();

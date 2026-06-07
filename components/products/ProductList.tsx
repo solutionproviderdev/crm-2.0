@@ -270,7 +270,10 @@ export default function ProductList() {
 					</div>
 				</div>
 
-				<div className="flex-1 overflow-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+				<div
+					data-product-catalog-scroll
+					className="flex-1 overflow-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+				>
 					{products.length === 0 ? (
 						<div className="h-full flex flex-col items-center justify-center text-muted-foreground border-2 border-dashed border-border rounded-lg bg-card p-4">
 							<PackageIcon className="w-12 h-12 mb-3 text-primary/40" />

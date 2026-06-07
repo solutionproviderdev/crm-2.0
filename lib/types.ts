@@ -644,6 +644,8 @@ export interface CreateLeadInput {
   ai_bot_reply?: boolean;
   sales_executive_id?: string | null;
   cre_id?: string | null;
+  current_owner_id?: string | null;
+  current_department_id?: string | null;
   requirements?: string[];
   profile_picture?: string | null;
 }

@@ -44,7 +44,7 @@ export async function getRecentActivityFeed(params: {
     const { data: leadIds } = await supabase
       .from("leads")
       .select("id")
-      .or(`cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
+      .or(`current_owner_id.eq.${userId},cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
 
     const ids = (leadIds ?? []).map((l: { id: string }) => l.id);
     if (ids.length === 0) return { success: true, data: [] };
@@ -80,7 +80,7 @@ export async function getDashboardLeadStats(params: {
   let query = supabase.from("leads").select("status");
 
   if (!isAdmin && userId) {
-    query = query.or(`cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
+    query = query.or(`current_owner_id.eq.${userId},cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
   }
 
   const { data, error } = await query;

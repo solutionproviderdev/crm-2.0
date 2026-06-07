@@ -1,8 +1,9 @@
 'use client';
 
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BarChart3, Bell, CalendarDays, Columns3, FileText, Inbox, LayoutDashboard, MessagesSquare, Package, Settings, Users } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { BarChart3, Bell, CalendarDays, Columns3, FileText, Inbox, LayoutDashboard, Map, MessagesSquare, Package, Settings, Users, Wand2 } from 'lucide-react';
 import { logout } from '@/app/actions/auth';
 import type { User } from '@/lib/types';
 import type { PermissionMap } from '@/lib/permissions';
@@ -20,7 +21,18 @@ interface NavItem {
 
 const ALL_NAV_ITEMS: NavItem[] = [
 	{ name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-	{ name: 'Workspace', href: '/workspace/inbox', alternateHrefs: ['/workspace'], icon: Inbox },
+	{
+		name: 'Workspace',
+		href: '/workspace/inbox',
+		alternateHrefs: [
+			'/workspace',
+			'/workspace/my-tasks',
+			'/workspace/follow-ups',
+			'/workspace/assignments',
+			'/workspace/support-requests',
+		],
+		icon: Inbox,
+	},
 	{ name: 'Pipeline', href: '/pipeline/leads', alternateHrefs: ['/pipeline', '/clients', '/projects'], icon: Columns3 },
 	{ name: 'Leads', href: '/leads', alternateHrefs: [], icon: Users },
 	{ name: 'Quotations', href: '/quotations', icon: FileText },
@@ -28,7 +40,9 @@ const ALL_NAV_ITEMS: NavItem[] = [
 	{ name: 'Reminders', href: '/reminders', icon: Bell },
 	{ name: 'Calendar', href: '/calendar', alternateHrefs: ['/meetings', '/meetings/slots'], icon: CalendarDays },
 	{ name: 'Reports', href: '/reports', alternateHrefs: ['/reports/lifecycle', '/reports/conversion'], icon: BarChart3 },
-	{ name: 'Users', href: '/users', alternateHrefs: ['/users/departments', '/users/roles'], icon: Users },
+	{ name: 'Utility', href: '/utility/map', icon: Map },
+	{ name: 'Transform', href: '/transform', icon: Wand2 },
+	{ name: 'Users', href: '/users', alternateHrefs: ['/users/new', '/users/departments', '/users/roles'], icon: Users },
 	{ name: 'Chat', href: '/chat', icon: MessagesSquare },
 	{ name: 'Settings', href: '/settings/profile', alternateHrefs: ['/settings'], icon: Settings },
 ];
@@ -41,12 +55,14 @@ interface Props {
 
 export function DashboardShell({ user, settings, children }: Props) {
 	const searchParams = useSearchParams();
+	const pathname = usePathname();
 	const router = useRouter();
 	const [isLoggingOut, setIsLoggingOut] = useState(false);
 	const [accessDeniedToast, setAccessDeniedToast] = useState(false);
 
 	const isAdmin = user.type === 'Admin';
 	const permissions = (user.role?.permissions ?? {}) as PermissionMap;
+	const routeAllowed = isRouteAllowed(pathname, permissions, isAdmin);
 
 	// Show access-denied toast when redirected by middleware
 	useEffect(() => {
@@ -64,10 +80,15 @@ export function DashboardShell({ user, settings, children }: Props) {
 		}
 	}, [searchParams, router]);
 
-	// Filter nav items based on role permissions.
-	// Public workspace items always show. Domain modules use role permissions.
-	// All other items require at least one matching permission.
-	const ALWAYS_VISIBLE = new Set(['Dashboard', 'Workspace', 'Pipeline', 'Reminders', 'Calendar', 'Chat']);
+	useEffect(() => {
+		if (!routeAllowed) {
+			router.replace('/dashboard?access_denied=1');
+		}
+	}, [routeAllowed, router]);
+
+	// Filter nav items based on role permissions. Dashboard, Chat, and personal
+	// Settings remain available to every authenticated user.
+	const ALWAYS_VISIBLE = new Set(['Dashboard', 'Chat', 'Settings']);
 
 	const visibleNavItems = ALL_NAV_ITEMS.map(item => {
 		// Always visible items — no permission required
@@ -83,8 +104,28 @@ export function DashboardShell({ user, settings, children }: Props) {
 	}).filter(Boolean) as NavItem[];
 
 	async function handleLogout() {
+		if (isLoggingOut) return;
+
 		setIsLoggingOut(true);
-		await logout();
+
+		try {
+			const result = await logout();
+
+			if (!result.success) {
+				console.error('Logout failed:', result.error);
+				setIsLoggingOut(false);
+				return;
+			}
+
+			flushSync(() => {
+				setIsLoggingOut(false);
+			});
+			router.replace('/login');
+			router.refresh();
+		} catch (error) {
+			console.error('Logout failed:', error);
+			setIsLoggingOut(false);
+		}
 	}
 
 	return (
@@ -103,7 +144,7 @@ export function DashboardShell({ user, settings, children }: Props) {
 				<UserProvider initialUser={user}>
 					{/* Page content */}
 					<main className="flex-1 min-h-0 w-full flex flex-col overflow-y-auto">
-						{children}
+						{routeAllowed ? children : null}
 					</main>
 				</UserProvider>
 			</div>

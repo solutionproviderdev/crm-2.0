@@ -5,7 +5,6 @@ import {
   User as UserIcon, 
   Settings, 
   LogOut, 
-  LayoutDashboard,
   Moon,
   Sun,
   Laptop

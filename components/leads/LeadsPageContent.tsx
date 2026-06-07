@@ -44,7 +44,7 @@ interface LeadsPageContentProps {
     lifecycleStatusGroups: LifecycleStatusGroup[];
     lifecycleTransitionRules: LifecycleTransitionRule[];
   };
-  /** All active users, used for both CRE and Sales assignment dropdowns */
+  /** All active users, used for owner assignment dropdowns */
   users: User[];
 }
 

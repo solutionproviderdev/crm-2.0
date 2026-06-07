@@ -1,7 +1,13 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isRouteAllowed, PUBLIC_DASHBOARD_ROUTES, PERMISSION_ROUTE_MAP } from "@/lib/permissions";
-import type { PermissionMap } from "@/lib/permissions";
+import type { PermissionMap, PermissionRoute } from "@/lib/permissions";
+
+function matchesPermissionRoute(pathname: string, route: PermissionRoute): boolean {
+  const normalized = route.path.endsWith("/") ? route.path.slice(0, -1) : route.path;
+  if (route.exact) return pathname === normalized;
+  return pathname === normalized || pathname.startsWith(`${normalized}/`);
+}
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -83,15 +89,15 @@ export async function updateSession(request: NextRequest) {
     }
 
     // 2. Check if this path matches a PUBLIC_DASHBOARD_ROUTES prefix — bypass entirely
-    if (PUBLIC_DASHBOARD_ROUTES.some(pub => pathname === pub || pathname.startsWith(pub + '/'))) {
+    if (PUBLIC_DASHBOARD_ROUTES.some((route) => matchesPermissionRoute(pathname, route))) {
       return supabaseResponse;
     }
 
     // 3. Only enforce permissions for routes that are ACTUALLY GATED in PERMISSION_ROUTE_MAP.
     //    Any route not listed there is auth-only (allowed for any logged-in user).
-    const allGatedRoutes = Object.values(PERMISSION_ROUTE_MAP);
+    const allGatedRoutes = Object.values(PERMISSION_ROUTE_MAP).flat();
     const isGatedRoute = allGatedRoutes.some(
-      gated => pathname === gated || pathname.startsWith(gated + '/')
+      (route) => matchesPermissionRoute(pathname, route)
     );
 
     // Route is not gated at all — let it through (it's auth-only)

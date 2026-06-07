@@ -197,21 +197,38 @@ export function ProductCatalogSkeletonBoundary({
 	children,
 }: ProductCatalogSkeletonBoundaryProps) {
 	return (
-		<Skeleton
-			name="product-catalog"
-			loading={loading}
-			className="h-full"
-			animate="shimmer"
-			stagger={20}
-			transition={180}
-			fixture={<ProductCatalogSkeletonFixture />}
-			fallback={<ProductCatalogSkeletonFallback />}
-			snapshotConfig={{
-				excludeSelectors: ['svg'],
-				leafTags: ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'tr'],
-			}}
-		>
-			{children}
-		</Skeleton>
+		<>
+			<style>
+				{`
+					[data-boneyard="product-catalog"] > [data-boneyard-content="true"] {
+						display: flex;
+						flex-direction: column;
+						min-height: 0;
+						height: 100%;
+						width: 100%;
+					}
+
+					[data-boneyard="product-catalog"] > [data-boneyard-overlay="true"] {
+						pointer-events: none;
+					}
+				`}
+			</style>
+			<Skeleton
+				name="product-catalog"
+				loading={loading}
+				className="h-full min-h-0 w-full"
+				animate="shimmer"
+				stagger={20}
+				transition={180}
+				fixture={<ProductCatalogSkeletonFixture />}
+				fallback={<ProductCatalogSkeletonFallback />}
+				snapshotConfig={{
+					excludeSelectors: ['svg'],
+					leafTags: ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'tr'],
+				}}
+			>
+				{children}
+			</Skeleton>
+		</>
 	);
 }

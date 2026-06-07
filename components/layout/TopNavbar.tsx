@@ -10,6 +10,7 @@ import type { User, SiteSettings } from '@/lib/types';
 interface NavItem {
 	name: string;
 	href: string;
+	alternateHrefs?: string[];
 	icon: React.ElementType;
 	tooltip?: string;
 }
@@ -66,10 +67,11 @@ export function TopNavbar({
 				{/* ── Center: Nav Items ────────────────────── */}
 				<div className="flex items-center gap-1">
 					{navItems.map(item => {
+						const activeHrefs = [item.href, ...(item.alternateHrefs || [])];
 						const isActive =
 							item.href === '/dashboard'
 								? pathname === '/dashboard'
-								: pathname.startsWith(item.href);
+								: activeHrefs.some((href) => pathname === href || pathname.startsWith(`${href}/`));
 
 						return (
 							<Link

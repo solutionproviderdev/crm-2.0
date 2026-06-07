@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
-import { getLatestQuotationForLead, getQuotationById } from "@/app/actions/quotations";
+import { getLatestQuotationForLead, getLeadForQuotation, getQuotationById } from "@/app/actions/quotations";
 import type { QuotationRootState } from "@/store";
 import { loadSavedQuotation, setLeadId, upsertSavedQuotation } from "@/store/slices/quotation";
 import type { ClientInfo, QuotationDetails, SavedQuotation } from "@/components/quotation/types";
@@ -111,6 +111,32 @@ export function mapDatabaseQuotationToSavedQuotation(quotation: QuotationWithIte
   };
 }
 
+async function backfillQuotationClientInfoFromLead(
+  quotation: SavedQuotation,
+): Promise<SavedQuotation> {
+  const needsLeadSnapshot =
+    quotation.leadId &&
+    (!quotation.clientInfo.name || !quotation.clientInfo.phone || !quotation.clientInfo.address);
+
+  if (!needsLeadSnapshot) return quotation;
+
+  const leadResult = await getLeadForQuotation(quotation.leadId);
+  if (!leadResult.success) {
+    toast.error(leadResult.error || "Lead could not be loaded.");
+    return quotation;
+  }
+
+  return {
+    ...quotation,
+    clientInfo: {
+      ...quotation.clientInfo,
+      name: quotation.clientInfo.name || leadResult.data.name,
+      phone: quotation.clientInfo.phone || leadResult.data.phone,
+      address: quotation.clientInfo.address || leadResult.data.address,
+    },
+  };
+}
+
 export function QuotationDatabaseBridge({
   leadId,
   quotationId,
@@ -135,11 +161,28 @@ export function QuotationDatabaseBridge({
       }
 
       if (!result.data) {
-        if (leadId) dispatch(setLeadId(leadId));
+        if (leadId) {
+          const leadResult = await getLeadForQuotation(leadId);
+          if (!leadResult.success) {
+            toast.error(leadResult.error || "Lead could not be loaded.");
+            dispatch(setLeadId({ leadId, products }));
+            return;
+          }
+
+          dispatch(setLeadId({
+            leadId,
+            products,
+            clientName: leadResult.data.name,
+            clientPhone: leadResult.data.phone,
+            clientAddress: leadResult.data.address,
+          }));
+        }
         return;
       }
 
-      const savedQuotation = mapDatabaseQuotationToSavedQuotation(result.data);
+      const savedQuotation = await backfillQuotationClientInfoFromLead(
+        mapDatabaseQuotationToSavedQuotation(result.data),
+      );
       dispatch(upsertSavedQuotation(savedQuotation));
       dispatch(loadSavedQuotation({ id: savedQuotation.id, products }));
       toast.success(`Loaded quotation ${savedQuotation.quotationDetails.quotationNumber}.`);

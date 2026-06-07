@@ -24,6 +24,7 @@ interface UserSelectProps {
   onSelect: (userId: string) => void;
   placeholder?: string;
   excludeIds?: string[];
+  allowClear?: boolean;
   className?: string;
 }
 
@@ -33,6 +34,7 @@ export function UserSelect({
   onSelect, 
   placeholder = "Select team member...", 
   excludeIds = [],
+  allowClear = false,
   className 
 }: UserSelectProps) {
   const [open, setOpen] = useState(false);
@@ -97,6 +99,19 @@ export function UserSelect({
             />
           </div>
           <div className="max-h-75 overflow-y-auto custom-scrollbar p-1 space-y-1">
+            {allowClear && value && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelect("");
+                  setOpen(false);
+                  setSearch("");
+                }}
+                className="w-full rounded-xl px-3 py-2 text-left text-sm font-bold text-slate-500 transition-colors hover:bg-slate-50"
+              >
+                Leave unassigned
+              </button>
+            )}
             {filteredUsers.length === 0 ? (
               <div className="py-6 text-center text-sm text-slate-500 font-medium">
                 No team member found.

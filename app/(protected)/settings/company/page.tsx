@@ -13,12 +13,15 @@ import { ImageUpload } from "@/components/settings/ImageUpload";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import type { SiteSettings } from "@/lib/types";
+import type { PermissionMap } from "@/lib/permissions";
+import { isRouteAllowed } from "@/lib/permissions";
 
 export default function CompanySettingsPage() {
   const { user } = useUser();
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const permissions = (user?.role?.permissions ?? {}) as PermissionMap;
 
   useEffect(() => {
     const fetchSettings = async () => {
@@ -33,7 +36,7 @@ export default function CompanySettingsPage() {
     fetchSettings();
   }, []);
 
-  if (user?.type !== "Admin") {
+  if (!isRouteAllowed("/settings/company", permissions, user?.type === "Admin")) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-center space-y-4">
         <div className="p-4 rounded-full bg-red-50 text-red-500">

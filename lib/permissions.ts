@@ -18,7 +18,19 @@ export const ALL_PERMISSIONS = [
   },
   {
     resource: "User",
-    actions: ["All Users", "User Profile", "Departments", "Roles"],
+    actions: ["All Users", "Create User", "Departments", "Roles"],
+  },
+  {
+    resource: "Workspace",
+    actions: ["Inbox", "My Tasks", "Follow Ups", "Assignments", "Support Requests"],
+  },
+  {
+    resource: "Calendar",
+    actions: ["View Calendar"],
+  },
+  {
+    resource: "Reminders",
+    actions: ["View Reminders"],
   },
   {
     resource: "Meetings",
@@ -38,7 +50,7 @@ export const ALL_PERMISSIONS = [
   },
   {
     resource: "Settings",
-    actions: ["Pipeline Settings", "Status Transitions"],
+    actions: ["Company Settings", "Pipeline Settings", "Status Transitions"],
   },
   {
     resource: "Transform Studio",
@@ -57,80 +69,102 @@ export const ALL_PERMISSIONS = [
 export type PermissionResource = (typeof ALL_PERMISSIONS)[number]["resource"];
 export type PermissionMap = Record<string, Record<string, boolean>>;
 
+export interface PermissionRoute {
+  path: string;
+  exact?: boolean;
+}
+
 /** Routes that ALL authenticated users can access regardless of permissions */
-export const PUBLIC_DASHBOARD_ROUTES = [
-  "/dashboard",
-  "/dashboard/profile",
-  "/workspace",
-  "/pipeline",
-  "/calendar",
-  "/reminders",
-  "/chat",
-  "/settings/profile",
-  "/settings/security",
+export const PUBLIC_DASHBOARD_ROUTES: PermissionRoute[] = [
+  { path: "/dashboard" },
+  { path: "/chat" },
+  { path: "/settings", exact: true },
+  { path: "/settings/profile" },
+  { path: "/settings/security" },
 ];
 
 /**
  * Routes that are permission-GATED (access requires the mapped permission).
  * Values must exactly match the Next.js app/(protected) route prefixes.
  */
-export const PERMISSION_ROUTE_MAP: Record<string, string> = {
+export const PERMISSION_ROUTE_MAP: Record<string, PermissionRoute[]> = {
+  // Dashboard views
+  "Dashboard:CRE View": [{ path: "/dashboard" }],
+  "Dashboard:Sales View": [{ path: "/dashboard" }],
+  "Dashboard:Admin View": [{ path: "/dashboard" }],
   // User management
-  "User:All Users":         "/users",
-  "User:User Profile":      "/users/",
-  "User:Departments":       "/users/departments",
-  "User:Roles":             "/users/roles",
+  "User:All Users":         [{ path: "/users" }],
+  "User:Create User":       [{ path: "/users/new" }],
+  "User:Departments":       [{ path: "/users/departments" }],
+  "User:Roles":             [{ path: "/users/roles" }],
+  // Workspace
+  "Workspace:Inbox":        [{ path: "/workspace", exact: true }, { path: "/workspace/inbox" }],
+  "Workspace:My Tasks":     [{ path: "/workspace", exact: true }, { path: "/workspace/my-tasks" }],
+  "Workspace:Follow Ups":   [{ path: "/workspace", exact: true }, { path: "/workspace/follow-ups" }],
+  "Workspace:Assignments":  [{ path: "/workspace", exact: true }, { path: "/workspace/assignments" }],
+  "Workspace:Support Requests": [{ path: "/workspace", exact: true }, { path: "/workspace/support-requests" }],
   // CRE Lead access
-  "CRE - Lead:Lead Center": "/leads",
-  "CRE - Lead:Lead Management": "/leads",
-  // NOTE: "CRE - Lead:Follow Up" intentionally omitted — /reminders is in
-  // PUBLIC_DASHBOARD_ROUTES so all authenticated users can access it without
-  // a permission entry. The permission governs follow-up creation, not page access.
+  "CRE - Lead:Lead Center": [{ path: "/leads" }],
+  "CRE - Lead:Lead Management": [{ path: "/leads" }],
+  // NOTE: "CRE - Lead:Follow Up" governs follow-up creation/operations.
+  // Page access for /reminders is controlled by "Reminders:View Reminders".
   // Sales
-  "Sales:Lead Center":      "/leads",
-  "Sales:Meeting Schedule": "/meetings/slots",
+  "Sales:Lead Center":      [{ path: "/leads" }],
+  "Sales:Meeting Schedule": [{ path: "/meetings/slots" }],
+  "Sales:Meeting History": [{ path: "/calendar" }],
   // Meetings
-  "Meetings:Daily Meetings":"/meetings/slots",
-  "Meetings:Meeting History":"/meetings",
+  "Meetings:Daily Meetings":[{ path: "/meetings/slots" }],
+  "Meetings:Meeting History": [{ path: "/calendar" }],
   // Reports
-  "Reports:Lifecycle Report": "/reports",
-  "Reports:Sales Report":   "/reports/sales",
-  "Reports:Lead Report":    "/reports",
-  "Reports:Finance Report": "/reports/finance",
+  "Reports:Lifecycle Report": [{ path: "/reports" }],
+  "Reports:Sales Report":   [{ path: "/reports" }, { path: "/reports/sales" }],
+  "Reports:Lead Report":    [{ path: "/reports" }, { path: "/reports/leads" }],
+  "Reports:Finance Report": [{ path: "/reports" }, { path: "/reports/finance" }],
   // Utility
-  "Utility:Map Data":       "/utility/map",
+  "Utility:Map Data":       [{ path: "/utility/map" }],
   // Pipelines
-  "Pipelines:Lead Pipeline": "/pipeline",
-  "Pipelines:Client Pipeline": "/clients",
-  "Pipelines:Project Pipeline": "/projects",
+  "Pipelines:Lead Pipeline": [{ path: "/pipeline", exact: true }, { path: "/pipeline/leads" }],
+  "Pipelines:Client Pipeline": [{ path: "/clients" }, { path: "/pipeline/clients" }],
+  "Pipelines:Project Pipeline": [{ path: "/projects" }, { path: "/pipeline/projects" }],
+  // Calendar and reminders
+  "Calendar:View Calendar": [{ path: "/calendar" }],
+  "Reminders:View Reminders": [{ path: "/reminders" }],
   // Settings
-  "Settings:Pipeline Settings": "/settings/pipeline",
-  "Settings:Status Transitions": "/settings/status-transitions",
+  "Settings:Company Settings": [{ path: "/settings/company" }],
+  "Settings:Pipeline Settings": [{ path: "/settings/pipeline" }, { path: "/settings/sources" }],
+  "Settings:Status Transitions": [{ path: "/settings/status-transitions" }],
   // Quotations
-  "Quotations:Create Quotation": "/quotations",
-  "Quotations:View Quotations": "/quotations",
+  "Quotations:Create Quotation": [{ path: "/quotations" }],
+  "Quotations:View Quotations": [{ path: "/quotations" }],
   // Products
-  "Products:Manage Products": "/products",
-  "Products:View Products": "/products",
+  "Products:Manage Products": [{ path: "/products" }],
+  "Products:View Products": [{ path: "/products" }],
   // Transform Studio
-  "Transform Studio:Use Transform Studio": "/transform",
-  "Transform Studio:Review & Approve Jobs": "/transform",
-  "Transform Studio:Admin": "/settings/ai-providers",
+  "Transform Studio:Use Transform Studio": [{ path: "/transform" }],
+  "Transform Studio:Review & Approve Jobs": [{ path: "/transform" }],
+  "Transform Studio:Admin": [{ path: "/transform" }, { path: "/settings/ai-providers" }],
 };
 
-/** Build a flat set of allowed route prefixes from a permissions map */
-export function getAllowedRoutes(permissions: PermissionMap): string[] {
-  const routes = new Set<string>(PUBLIC_DASHBOARD_ROUTES);
+/** Build a flat set of allowed route entries from a permissions map */
+export function getAllowedRoutes(permissions: PermissionMap): PermissionRoute[] {
+  const routes = new Map<string, PermissionRoute>();
+  for (const route of PUBLIC_DASHBOARD_ROUTES) {
+    routes.set(`${route.path}:${route.exact ? "exact" : "prefix"}`, route);
+  }
+
   for (const [resource, actions] of Object.entries(permissions)) {
     for (const [action, allowed] of Object.entries(actions)) {
       if (allowed) {
         const key = `${resource}:${action}`;
-        const route = PERMISSION_ROUTE_MAP[key];
-        if (route) routes.add(route);
+        const routeEntries = PERMISSION_ROUTE_MAP[key] ?? [];
+        for (const route of routeEntries) {
+          routes.set(`${route.path}:${route.exact ? "exact" : "prefix"}`, route);
+        }
       }
     }
   }
-  return Array.from(routes);
+
+  return Array.from(routes.values());
 }
 
 /** Check if a given path is permitted by a permissions map */
@@ -142,7 +176,8 @@ export function isRouteAllowed(
   if (isAdmin) return true;
   const allowedRoutes = getAllowedRoutes(permissions);
   return allowedRoutes.some((route) => {
-    const normalized = route.endsWith("/") ? route.slice(0, -1) : route;
+    const normalized = route.path.endsWith("/") ? route.path.slice(0, -1) : route.path;
+    if (route.exact) return pathname === normalized;
     return pathname === normalized || pathname.startsWith(`${normalized}/`);
   });
 }

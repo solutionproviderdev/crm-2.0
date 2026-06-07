@@ -6,6 +6,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { logLeadActivity } from "@/lib/lead-activity-logger";
+import { logLeadEvent } from "./lifecycle";
 import type {
   ActionResult,
   Lead,
@@ -49,9 +50,49 @@ export async function createLead(
 
   if (error) return { success: false, error: error.message };
 
+  if (data.current_owner_id) {
+    const { error: assignmentError } = await createAdminClient()
+      .from("lead_assignments")
+      .insert({
+        lead_id: data.id,
+        stage_id: data.current_stage_id ?? null,
+        status_id: data.current_status_id ?? null,
+        department_id: data.current_department_id ?? null,
+        assigned_to: data.current_owner_id,
+        assigned_by: user?.id ?? null,
+        is_current: true,
+        reason: "Initial owner assigned during lead creation",
+        metadata: {
+          source: "lead_create",
+        },
+      });
+
+    if (assignmentError) {
+      await createAdminClient().from("leads").delete().eq("id", data.id);
+      return {
+        success: false,
+        error: `Lead assignment failed: ${assignmentError.message}`,
+      };
+    }
+
+    await logLeadEvent({
+      leadId: data.id,
+      actorId: user?.id,
+      eventType: "assignment",
+      note: "Initial owner assigned during lead creation",
+      metadata: {
+        assigned_to_id: data.current_owner_id,
+        department_id: data.current_department_id,
+      },
+    });
+  }
+
   updateTag(CACHE_TAGS.LEADS);
   updateTag(CACHE_TAGS.LEAD_STATUS_COUNTS);
+  updateTag(CACHE_TAGS.WORKSPACE);
   revalidatePath("/leads");
+  revalidatePath("/workspace");
+  revalidatePath("/workspace/assignments");
 
   // Fire-and-forget: log the creation
   logLeadActivity({

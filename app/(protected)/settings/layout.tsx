@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { Building2, ChevronRight, Cpu, GitBranch, Settings2, ShieldCheck, User } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useUser } from "@/components/providers/UserProvider";
+import type { PermissionMap } from "@/lib/permissions";
+import { isRouteAllowed } from "@/lib/permissions";
 
 export default function SettingsLayout({
   children,
@@ -14,6 +16,7 @@ export default function SettingsLayout({
   const pathname = usePathname();
   const { user } = useUser();
   const isAdmin = user?.type === "Admin";
+  const permissions = (user?.role?.permissions ?? {}) as PermissionMap;
 
   const menuItems = [
     {
@@ -28,35 +31,31 @@ export default function SettingsLayout({
       icon: ShieldCheck,
       description: "Password and verification",
     },
-    ...(isAdmin
-      ? [
-          {
-            name: "Company",
-            href: "/settings/company",
-            icon: Building2,
-            description: "Branding and site config",
-          },
-          {
-            name: "Pipeline",
-            href: "/settings/pipeline",
-            icon: Settings2,
-            description: "Stages and statuses",
-          },
-          {
-            name: "Transitions",
-            href: "/settings/status-transitions",
-            icon: GitBranch,
-            description: "Lifecycle rules",
-          },
-          {
-            name: "AI Providers",
-            href: "/settings/ai-providers",
-            icon: Cpu,
-            description: "OpenAI and model credentials",
-          },
-        ]
-      : []),
-  ];
+    {
+      name: "Company",
+      href: "/settings/company",
+      icon: Building2,
+      description: "Branding and site config",
+    },
+    {
+      name: "Pipeline",
+      href: "/settings/pipeline",
+      icon: Settings2,
+      description: "Stages and statuses",
+    },
+    {
+      name: "Transitions",
+      href: "/settings/status-transitions",
+      icon: GitBranch,
+      description: "Lifecycle rules",
+    },
+    {
+      name: "AI Providers",
+      href: "/settings/ai-providers",
+      icon: Cpu,
+      description: "OpenAI and model credentials",
+    },
+  ].filter((item) => isRouteAllowed(item.href, permissions, isAdmin));
 
   return (
     <div className="flex h-full w-full flex-col bg-slate-50 dark:bg-slate-950 lg:flex-row">

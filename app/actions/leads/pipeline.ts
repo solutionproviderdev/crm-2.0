@@ -13,8 +13,8 @@ import type { ActionResult, Lead, LifecycleStageCode } from "@/lib/types";
  *
  * Key behaviors:
  * - Restricts to the provided `stages` array (status IN (...)).
- * - For non-admin users, enforces data scoping: only leads where
- *   `cre_id = userId OR sales_executive_id = userId` are returned.
+ * - For non-admin users, enforces data scoping: only leads where the user is
+ *   the current owner, legacy CRE, or legacy Sales Executive are returned.
  * - Returns a `Record<stage, Lead[]>` map so each stage column can render
  *   independently without a secondary groupBy pass.
  *
@@ -75,6 +75,7 @@ export async function getPipelineLeads(params: {
     .select(
       `
       *,
+      current_owner:users!leads_current_owner_id_fkey(id, name, profile_picture),
       sales_executive:users!leads_sales_executive_id_fkey(id, name, profile_picture),
       cre:users!leads_cre_id_fkey(id, name, profile_picture),
       meetings:lead_meetings(id, date, slot, status),
@@ -94,10 +95,10 @@ export async function getPipelineLeads(params: {
   }
 
   // ── Non-admin data scoping ────────────────────────────────────────────────
-  // Operators can only see leads where they are the CRE or Sales Executive.
-  // We use Supabase's `.or()` with the column filter syntax.
+  // Operators can only see records assigned to them under the current owner
+  // model, with legacy CRE/Sales fields kept for older data.
   if (!isAdmin) {
-    query = query.or(`cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
+    query = query.or(`current_owner_id.eq.${userId},cre_id.eq.${userId},sales_executive_id.eq.${userId}`);
   }
 
   // ── Optional filters ──────────────────────────────────────────────────────

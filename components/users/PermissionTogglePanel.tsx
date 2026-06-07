@@ -85,7 +85,13 @@ export function PermissionTogglePanel({ permissions, onChange, readOnly = false 
                   
                   {/* Show allowed routes for this resource group */}
                   <div className="mt-0.5 flex flex-wrap gap-1">
-                    {Array.from(new Set(actions.map(a => PERMISSION_ROUTE_MAP[`${resource}:${a}`]).filter(Boolean))).map((routeUrl) => (
+                    {Array.from(
+                      new Set(
+                        actions
+                          .flatMap((a) => PERMISSION_ROUTE_MAP[`${resource}:${a}`] ?? [])
+                          .map((route) => route.path)
+                      )
+                    ).map((routeUrl) => (
                       <span key={routeUrl} className="px-1.5 py-0.5 bg-gray-200/50 text-gray-400 text-[10px] rounded-md border border-gray-200/50">
                         {routeUrl}
                       </span>

@@ -76,11 +76,13 @@ export function LeadSearchSelect({ value, selectedName, onSelect, onClear }: Lea
     setOpen(false);
   };
 
-  if (value && selectedName) {
+  if (value) {
+    const displayName = selectedName?.trim() || 'Selected lead';
+
     return (
       <div className="flex items-center gap-2 h-8 px-3 rounded-md border border-input bg-background text-sm">
         <User className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-        <span className="flex-1 truncate text-sm font-medium">{selectedName}</span>
+        <span className="flex-1 truncate text-sm font-medium">{displayName}</span>
         <button
           type="button"
           onClick={onClear}

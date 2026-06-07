@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { Plus, Loader2 } from "lucide-react";
 import { 
   Dialog, 
@@ -22,18 +22,16 @@ import {
   SelectValue 
 } from "@/components/ui/select";
 import { createLead } from "@/app/actions/leads";
-import { User, LeadSource } from "@/lib/types";
+import type { LeadSource, User } from "@/lib/types";
 import { toast } from "sonner";
 import { UserSelect } from "./UserSelect";
-import { useWatch } from "react-hook-form";
 
 interface CreateLeadForm {
   name: string;
   source: LeadSource;
   status: string;
   phone: string;
-  cre_id: string;
-  sales_executive_id: string;
+  owner_id: string;
 }
 
 interface CreateLeadDialogProps {
@@ -50,13 +48,12 @@ export function CreateLeadDialog({ users }: CreateLeadDialogProps) {
       source: "Facebook" as LeadSource,
       status: "New",
       phone: "",
-      cre_id: "",
-      sales_executive_id: "",
+      owner_id: "",
     }
   });
 
-  const selectedCre = useWatch({ control, name: "cre_id" });
-  const selectedSales = useWatch({ control, name: "sales_executive_id" });
+  const selectedOwnerId = useWatch({ control, name: "owner_id" });
+  const selectedOwner = users.find((user) => user.id === selectedOwnerId);
 
   const onSubmit = async (data: CreateLeadForm) => {
     setLoading(true);
@@ -66,8 +63,8 @@ export function CreateLeadDialog({ users }: CreateLeadDialogProps) {
         source: data.source,
         status: data.status,
         phones: data.phone ? [data.phone] : [],
-        cre_id: data.cre_id || undefined,
-        sales_executive_id: data.sales_executive_id || undefined,
+        current_owner_id: data.owner_id || null,
+        current_department_id: selectedOwner?.department_id ?? null,
         address: {},
         project_status: { status: null, subStatus: null },
         finance: {}
@@ -145,27 +142,18 @@ export function CreateLeadDialog({ users }: CreateLeadDialogProps) {
             </div>
 
             <div className="grid gap-2">
-              <Label className="text-xs font-bold text-gray-700 uppercase tracking-tight">Assigned CRE</Label>
+              <Label className="text-xs font-bold text-gray-700 uppercase tracking-tight">Initial Owner</Label>
               <UserSelect 
                 users={users}
-                value={selectedCre}
-                onSelect={(v) => setValue("cre_id", v)}
-                placeholder="Select CRE"
-                excludeIds={selectedSales ? [selectedSales] : []}
+                value={selectedOwnerId}
+                onSelect={(v) => setValue("owner_id", v)}
+                placeholder="Leave unassigned or select owner"
+                allowClear
                 className="h-11"
               />
-            </div>
-
-            <div className="grid gap-2">
-              <Label className="text-xs font-bold text-gray-700 uppercase tracking-tight">Sales Executive</Label>
-              <UserSelect 
-                users={users}
-                value={selectedSales}
-                onSelect={(v) => setValue("sales_executive_id", v)}
-                placeholder="Select Executive"
-                excludeIds={selectedCre ? [selectedCre] : []}
-                className="h-11"
-              />
+              <p className="text-xs font-medium text-slate-500">
+                Optional. Unassigned leads will appear in the assignment queue.
+              </p>
             </div>
           </div>
 

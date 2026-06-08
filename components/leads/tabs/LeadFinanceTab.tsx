@@ -1,8 +1,8 @@
 "use client";
 
-import { Lead, LeadPayment } from "@/lib/types";
+import { Lead } from "@/lib/types";
 import { useState, useTransition } from "react";
-import { addPayment } from "@/app/actions/leads";
+import { recordPayment } from "@/app/actions/payments";
 import { toast } from "sonner";
 import { 
   Table, 
@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Coins, TrendingUp, Wallet, Receipt } from "lucide-react";
+import { Plus, Coins } from "lucide-react";
 
 interface LeadFinanceTabProps {
   lead: Lead;
@@ -45,13 +45,14 @@ export function LeadFinanceTab({ lead }: LeadFinanceTabProps) {
     const formData = new FormData(e.currentTarget);
     
     startTransition(async () => {
-      const result = await addPayment({
+      const result = await recordPayment({
         lead_id: lead.id,
         amount: Number(formData.get("amount")),
         payment_method: formData.get("method") as string,
         payment_date: new Date(formData.get("date") as string).toISOString(),
         payment_status: "Paid",
         payment_note: formData.get("note") as string,
+        send_confirmation: false,
       });
 
       if (result.success) {

@@ -18,6 +18,7 @@ import { LeadPhoneNumbers } from "./LeadPhoneNumbers";
 import { LeadAddressEditor } from "./LeadAddressEditor";
 import { LeadRequirements } from "./LeadRequirements";
 import {
+  type LeadQuotationSummary,
   User as UserType,
   type LifecycleStatusGroup,
   type LifecycleTransitionRule,
@@ -28,6 +29,7 @@ interface GeneralInfoProps {
   allUsers: UserType[];
   lifecycleStatusGroups?: LifecycleStatusGroup[];
   lifecycleTransitionRules?: LifecycleTransitionRule[];
+  quotations?: LeadQuotationSummary[];
 }
 
 export function GeneralInfo({
@@ -35,6 +37,7 @@ export function GeneralInfo({
   allUsers,
   lifecycleStatusGroups,
   lifecycleTransitionRules,
+  quotations = [],
 }: GeneralInfoProps) {
   return (
     <div className="space-y-6">
@@ -54,6 +57,7 @@ export function GeneralInfo({
               lead={lead}
               lifecycleStatusGroups={lifecycleStatusGroups}
               lifecycleTransitionRules={lifecycleTransitionRules}
+              quotations={quotations}
               users={allUsers}
               variant="compact"
             />

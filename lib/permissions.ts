@@ -42,7 +42,7 @@ export const ALL_PERMISSIONS = [
   },
   {
     resource: "Utility",
-    actions: ["Map Data"],
+    actions: ["Map Data", "Text Messages"],
   },
   {
     resource: "Pipelines",
@@ -50,7 +50,7 @@ export const ALL_PERMISSIONS = [
   },
   {
     resource: "Settings",
-    actions: ["Company Settings", "Pipeline Settings", "Status Transitions"],
+    actions: ["Company Settings", "Pipeline Settings", "Status Transitions", "Text Message Integrations"],
   },
   {
     resource: "Transform Studio",
@@ -59,6 +59,10 @@ export const ALL_PERMISSIONS = [
   {
     resource: "Quotations",
     actions: ["Create Quotation", "View Quotations"],
+  },
+  {
+    resource: "Payments",
+    actions: ["Manage Payments"],
   },
   {
     resource: "Products",
@@ -122,6 +126,7 @@ export const PERMISSION_ROUTE_MAP: Record<string, PermissionRoute[]> = {
   "Reports:Finance Report": [{ path: "/reports" }, { path: "/reports/finance" }],
   // Utility
   "Utility:Map Data":       [{ path: "/utility/map" }],
+  "Utility:Text Messages":  [{ path: "/utility/text-messages" }],
   // Pipelines
   "Pipelines:Lead Pipeline": [{ path: "/pipeline", exact: true }, { path: "/pipeline/leads" }],
   "Pipelines:Client Pipeline": [{ path: "/clients" }, { path: "/pipeline/clients" }],
@@ -133,9 +138,12 @@ export const PERMISSION_ROUTE_MAP: Record<string, PermissionRoute[]> = {
   "Settings:Company Settings": [{ path: "/settings/company" }],
   "Settings:Pipeline Settings": [{ path: "/settings/pipeline" }, { path: "/settings/sources" }],
   "Settings:Status Transitions": [{ path: "/settings/status-transitions" }],
+  "Settings:Text Message Integrations": [{ path: "/settings/text-message-integrations" }],
   // Quotations
   "Quotations:Create Quotation": [{ path: "/quotations" }],
   "Quotations:View Quotations": [{ path: "/quotations" }],
+  // Payments
+  "Payments:Manage Payments": [{ path: "/payments" }],
   // Products
   "Products:Manage Products": [{ path: "/products" }],
   "Products:View Products": [{ path: "/products" }],

@@ -457,10 +457,40 @@ function revalidateQuotationData(leadId?: string | null, quotationId?: string | 
   if (leadId) {
     updateTag(CACHE_TAGS.LEAD_QUOTATIONS(leadId));
     updateTag(CACHE_TAGS.LEAD_DETAILS(leadId));
+    updateTag(CACHE_TAGS.LEADS);
+    updateTag(CACHE_TAGS.LEAD_STATUS_COUNTS);
     revalidatePath(`/leads/${leadId}`);
+    revalidatePath("/leads");
+    revalidatePath("/pipeline/leads");
+    revalidatePath("/pipeline/clients");
   }
   if (quotationId) updateTag(CACHE_TAGS.QUOTATION(quotationId));
   revalidatePath("/quotations");
+}
+
+async function syncLeadToQuotationSentStatus(
+  supabase: SupabaseSessionContext["supabase"],
+  leadId: string,
+) {
+  const { data: status } = await supabase
+    .from("pipeline_statuses")
+    .select("id, stage_id")
+    .eq("name", "Quotation Sent")
+    .maybeSingle();
+
+  const payload: {
+    status: string;
+    current_status_id?: string | null;
+    current_stage_id?: string | null;
+  } = { status: "Quotation Sent" };
+
+  if (status?.id) payload.current_status_id = status.id;
+  if (status?.stage_id) payload.current_stage_id = status.stage_id;
+
+  return supabase
+    .from("leads")
+    .update(payload)
+    .eq("id", leadId);
 }
 
 function formatLeadAddress(address: unknown) {
@@ -844,6 +874,25 @@ export async function updateQuotationStatus(
   if (!data) return { success: false, error: "Quotation not found." };
 
   const quotation = normalizeQuotationRow(data);
+
+  if (input.status === "sent" && quotation.lead_id) {
+    const { error: reviseError } = await session.data.supabase
+      .from("quotations")
+      .update({ status: "revised" })
+      .eq("lead_id", quotation.lead_id)
+      .eq("status", "sent")
+      .neq("id", quotation.id);
+
+    if (reviseError) return { success: false, error: reviseError.message };
+
+    const { error: leadStatusError } = await syncLeadToQuotationSentStatus(
+      session.data.supabase,
+      quotation.lead_id,
+    );
+
+    if (leadStatusError) return { success: false, error: leadStatusError.message };
+  }
+
   revalidateQuotationData(quotation.lead_id, quotation.id);
 
   return { success: true, data: quotation };

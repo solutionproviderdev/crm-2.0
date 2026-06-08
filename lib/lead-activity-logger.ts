@@ -35,6 +35,7 @@ export type LeadActionType =
   | "lead.phone_added"
   | "lead.payment_recorded"
   | "lead.call_logged"
+  | "lead.sms_sent"
   | "lead.follow_up_created"
   | "lead.follow_up_updated"
   | "lead.meeting_created"

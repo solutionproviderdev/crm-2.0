@@ -576,6 +576,239 @@ export type ActionResult<T = null> =
   | { success: true; data: T }
   | { success: false; error: string };
 
+export type SmsProviderKey = "mram";
+export type SmsLabel = "transactional" | "promotional";
+export type SmsMessageType = "text" | "unicode";
+export type SmsMessageStatus = "pending" | "sent" | "failed";
+export type SmsPurpose =
+  | "test"
+  | "lead_follow_up"
+  | "meeting_reminder"
+  | "quotation_notice"
+  | "payment_confirmation"
+  | "custom";
+
+export interface SmsProvider {
+  id: string;
+  provider_key: SmsProviderKey | string;
+  name: string;
+  api_key_encrypted: string;
+  sender_id: string;
+  default_label: SmsLabel;
+  is_active: boolean;
+  config: Record<string, unknown>;
+  last_tested_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SmsProviderPublic
+  extends Omit<SmsProvider, "api_key_encrypted" | "config"> {
+  masked_api_key: string;
+  config?: Record<string, unknown>;
+}
+
+export interface SmsMessageLog {
+  id: string;
+  provider_id: string | null;
+  lead_id?: string | null;
+  template_id?: string | null;
+  payment_id?: string | null;
+  recipient_name?: string | null;
+  purpose: SmsPurpose;
+  recipient_phone: string;
+  message_body: string;
+  message_type: SmsMessageType;
+  label: SmsLabel;
+  status: SmsMessageStatus;
+  provider_message_id: string | null;
+  provider_response: Record<string, unknown>;
+  error_code: string | null;
+  error_message: string | null;
+  sent_by: string | null;
+  created_at: string;
+  updated_at: string;
+  lead?: Pick<Lead, "id" | "name" | "cid" | "status"> | null;
+  template?: Pick<SmsTemplate, "id" | "name"> | null;
+  payment?: Pick<LeadPayment, "id" | "amount" | "payment_method" | "payment_date"> | null;
+  sent_by_user?: Pick<User, "id" | "name" | "profile_picture"> | null;
+}
+
+export interface SmsTemplate {
+  id: string;
+  name: string;
+  body: string;
+  purpose: SmsPurpose;
+  is_active: boolean;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SmsUtilityLead {
+  id: string;
+  name: string;
+  cid: string | null;
+  phones: string[];
+  status: string | null;
+  current_owner_id?: string | null;
+  cre_id?: string | null;
+  sales_executive_id?: string | null;
+  owner_name?: string | null;
+}
+
+export interface SmsUtilityStats {
+  sent_count: number;
+  failed_count: number;
+  template_count: number;
+}
+
+export interface SmsUtilityData {
+  providers: SmsProviderPublic[];
+  templates: SmsTemplate[];
+  recent_messages: SmsMessageLog[];
+  stats: SmsUtilityStats;
+}
+
+export interface SmsSettingsData {
+  providers: SmsProviderPublic[];
+  recent_messages: SmsMessageLog[];
+}
+
+export interface UpsertSmsProviderInput {
+  id?: string;
+  name: string;
+  provider_key?: SmsProviderKey;
+  api_key?: string;
+  sender_id: string;
+  default_label: SmsLabel;
+  is_active: boolean;
+}
+
+export interface SendSmsInput {
+  provider_id?: string;
+  purpose?: SmsPurpose;
+  lead_id?: string | null;
+  template_id?: string | null;
+  payment_id?: string | null;
+  recipient_name?: string | null;
+  recipient_phone: string;
+  message_body: string;
+  label?: SmsLabel;
+}
+
+export interface SendSmsResult {
+  message_id: string;
+  lead_id?: string | null;
+  payment_id?: string | null;
+  provider_message_id: string | null;
+  recipient_phone: string;
+  message_type: SmsMessageType;
+  status: SmsMessageStatus;
+}
+
+export interface UpsertSmsTemplateInput {
+  id?: string;
+  name: string;
+  body: string;
+  purpose: SmsPurpose;
+  is_active: boolean;
+}
+
+export interface SendLeadSmsInput {
+  provider_id?: string;
+  template_id?: string;
+  lead_ids: string[];
+  message_body: string;
+  purpose?: SmsPurpose;
+  label?: SmsLabel;
+}
+
+export interface SendBulkSmsResult {
+  sent: SendSmsResult[];
+  failed: {
+    lead_id?: string | null;
+    recipient_phone?: string;
+    recipient_name?: string | null;
+    error: string;
+  }[];
+}
+
+export interface PaymentDashboardLead {
+  id: string;
+  cid: string | null;
+  name: string;
+  status: string | null;
+  phones: string[];
+  current_owner_id?: string | null;
+  cre_id?: string | null;
+  sales_executive_id?: string | null;
+  owner_name?: string | null;
+}
+
+export interface PaymentDashboardRow {
+  lead: PaymentDashboardLead;
+  sold_amount: number;
+  quotation_total: number;
+  total_paid: number;
+  total_due: number;
+  latest_payment: LeadPayment | null;
+  payment_count: number;
+}
+
+export interface PaymentDashboardStats {
+  total_collected: number;
+  pending_due: number;
+  paid_today: number;
+  eligible_projects: number;
+}
+
+export interface PaymentDashboardData {
+  rows: PaymentDashboardRow[];
+  stats: PaymentDashboardStats;
+  templates: SmsTemplate[];
+  filters: {
+    owners: Pick<User, "id" | "name" | "profile_picture">[];
+    is_admin: boolean;
+  };
+  company_name: string;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface GetPaymentDashboardParams {
+  search?: string;
+  status?: "all" | "paid" | "due";
+  ownerId?: string | "all";
+  startDate?: string;
+  endDate?: string;
+  sortBy?: "updated_at" | "paid" | "due" | "sold";
+  order?: "asc" | "desc";
+  page?: number;
+  pageSize?: number;
+}
+
+export interface RecordPaymentInput {
+  lead_id: string;
+  amount: number;
+  payment_method: string;
+  payment_date: string;
+  payment_note?: string | null;
+  payment_status?: string;
+  send_confirmation?: boolean;
+  confirmation_phone?: string;
+  confirmation_message?: string;
+  sms_template_id?: string | null;
+}
+
+export interface RecordPaymentResult {
+  payment: LeadPayment;
+  sms?: SendSmsResult | null;
+  sms_error?: string | null;
+}
+
 export type ChatUser = Pick<User, "id" | "name" | "profile_picture">;
 
 export interface ContactableUser extends ChatUser {

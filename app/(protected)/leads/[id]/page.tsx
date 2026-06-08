@@ -12,6 +12,7 @@ import {
 } from "@/app/actions/leads";
 import { getCurrentUser } from "@/app/actions/auth";
 import { getQuotationsByLeadId } from "@/app/actions/quotations";
+import { getLeadSmsMessages } from "@/app/actions/sms";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -34,6 +35,7 @@ async function LeadDetailsContent({ id }: { id: string }) {
     lifecycleTimelineRes,
     departmentsRes,
     quotationsRes,
+    smsMessagesRes,
   ] = await Promise.all([
     getLeadDetails(id, { userId: user?.id, isAdmin: user?.type === "Admin" }),
     getAllActiveUsers(),
@@ -42,6 +44,7 @@ async function LeadDetailsContent({ id }: { id: string }) {
     getLeadLifecycleTimeline(id),
     getDepartments(),
     getQuotationsByLeadId(id),
+    getLeadSmsMessages(id),
   ]);
 
   if (!result.success || !result.data) notFound();
@@ -57,6 +60,7 @@ async function LeadDetailsContent({ id }: { id: string }) {
     : { statusHistory: [], assignments: [] };
   const departments = departmentsRes.success ? departmentsRes.data : [];
   const quotations = quotationsRes.success ? quotationsRes.data : [];
+  const smsMessages = smsMessagesRes.success ? smsMessagesRes.data : [];
 
   return (
     <LifecycleRecordDetailShell
@@ -67,6 +71,7 @@ async function LeadDetailsContent({ id }: { id: string }) {
       timeline={timeline}
       departments={departments}
       quotations={quotations}
+      smsMessages={smsMessages}
     />
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useState, useEffect } from "react";
+import Link from "next/link";
+import { useState, useEffect, useMemo } from "react";
 import { 
   Dialog, 
   DialogContent, 
@@ -10,7 +11,13 @@ import {
   DialogFooter
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import type { Lead, LifecycleTransitionRule, UpdateLeadInput, User } from "@/lib/types";
+import type {
+  Lead,
+  LeadQuotationSummary,
+  LifecycleTransitionRule,
+  UpdateLeadInput,
+  User,
+} from "@/lib/types";
 import {
   addLeadComment,
   addLeadPhone,
@@ -22,8 +29,9 @@ import {
   updateLeadProjectStatus
 } from "@/app/actions/leads";
 import { addLeadFollowUp } from "@/app/actions/follow-ups";
+import { markQuotationSent } from "@/app/actions/quotations";
 import { toast } from "sonner";
-import { Loader2, Check } from "lucide-react";
+import { Loader2, Check, FileText } from "lucide-react";
 import { 
   CommentSection, 
   ProjectFinancialsSection, 
@@ -43,6 +51,7 @@ interface StatusActionDialogProps {
   targetStatusId?: string;
   targetStageId?: string;
   targetTransition?: LifecycleTransitionRule;
+  quotations?: LeadQuotationSummary[];
   users?: User[];
   onUpdated?: () => void;
 }
@@ -55,6 +64,7 @@ export function StatusActionDialog({
   targetStatusId,
   targetStageId,
   targetTransition,
+  quotations = [],
   users = [],
   onUpdated
 }: StatusActionDialogProps) {
@@ -80,11 +90,39 @@ export function StatusActionDialog({
     paymentMethod: "Cash",
     paymentNote: ""
   });
+  const [selectedQuotationId, setSelectedQuotationId] = useState("");
+  const [sendPaymentSms, setSendPaymentSms] = useState(false);
+  const [paymentSmsPhone, setPaymentSmsPhone] = useState("");
+  const [paymentSmsMessage, setPaymentSmsMessage] = useState("");
+  const [paymentSmsDirty, setPaymentSmsDirty] = useState(false);
+
+  const selectableQuotations = useMemo(
+    () => quotations.filter((quotation) => !["rejected", "expired"].includes(quotation.status)),
+    [quotations],
+  );
+  const sentQuotations = useMemo(
+    () =>
+      quotations
+        .filter((quotation) => quotation.status === "approved" || quotation.status === "sent")
+        .sort((a, b) => {
+          const aTime = new Date(a.approved_at || a.sent_at || a.updated_at).getTime();
+          const bTime = new Date(b.approved_at || b.sent_at || b.updated_at).getTime();
+          return bTime - aTime;
+        }),
+    [quotations],
+  );
+  const finalSentQuotation = sentQuotations[0] || null;
+  const selectedQuotation =
+    selectableQuotations.find((quotation) => quotation.id === selectedQuotationId) || null;
+  const finalSoldAmount = finalSentQuotation ? getQuotationTotal(finalSentQuotation) : 0;
+  const leadPhones = useMemo(
+    () => (Array.isArray(lead.phones) ? lead.phones.map((phone) => String(phone)).filter(Boolean) : []),
+    [lead.phones],
+  );
 
   // Reset form when the same mounted dialog opens for another lead/status.
   useEffect(() => {
     if (isOpen) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setComment("");
       setPhone("");
       setFollowUpTime(format(new Date(), "yyyy-MM-dd'T'HH:mm"));
@@ -95,8 +133,49 @@ export function StatusActionDialog({
         status: lead.project_status?.status || "",
         subStatus: lead.project_status?.subStatus || ""
       });
+      const initialQuotation =
+        targetStatus === "Sold"
+          ? finalSentQuotation
+          : selectableQuotations.find((quotation) =>
+              ["draft", "revised"].includes(quotation.status),
+            ) || selectableQuotations[0] || null;
+      setSelectedQuotationId(initialQuotation?.id || "");
+      setPaymentData({
+        soldAmount: String(targetStatus === "Sold" && finalSentQuotation ? getQuotationTotal(finalSentQuotation) : 0),
+        soldDate: format(new Date(), "yyyy-MM-dd"),
+        paymentAmount: "0",
+        paymentMethod: "Cash",
+        paymentNote: ""
+      });
+      setSendPaymentSms(false);
+      setPaymentSmsPhone(leadPhones[0] || "");
+      setPaymentSmsDirty(false);
     }
-  }, [isOpen, targetStatus, lead]);
+  }, [isOpen, targetStatus, lead, finalSentQuotation, selectableQuotations, leadPhones]);
+
+  useEffect(() => {
+    if (!isOpen || targetStatus !== "Sold" || !finalSentQuotation) return;
+    setPaymentData(prev => ({ ...prev, soldAmount: String(finalSoldAmount) }));
+  }, [finalSoldAmount, finalSentQuotation, isOpen, targetStatus]);
+
+  useEffect(() => {
+    if (!isOpen || targetStatus !== "Sold" || paymentSmsDirty) return;
+    setPaymentSmsMessage(
+      buildPaymentConfirmationMessage({
+        leadName: lead.name,
+        paymentAmount: Number(paymentData.paymentAmount || 0),
+        totalPaid: Number(paymentData.paymentAmount || 0),
+        totalDue: Math.max(finalSoldAmount - Number(paymentData.paymentAmount || 0), 0),
+      }),
+    );
+  }, [
+    finalSoldAmount,
+    isOpen,
+    lead.name,
+    paymentData.paymentAmount,
+    paymentSmsDirty,
+    targetStatus,
+  ]);
 
   const buildStatusUpdate = (extra: UpdateLeadInput = {}): UpdateLeadInput => {
     const update: UpdateLeadInput = {
@@ -131,6 +210,16 @@ export function StatusActionDialog({
 
   const handleSubmit = async () => {
     if (!validateTransitionRequirements()) return;
+
+    if (targetStatus === "Quotation Sent" && !selectedQuotationId) {
+      toast.error("Create and select a final quotation before changing this status");
+      return;
+    }
+
+    if (targetStatus === "Sold" && !finalSentQuotation) {
+      toast.error("A final sent quotation is required before marking this lead as sold");
+      return;
+    }
 
     setLoading(true);
     try {
@@ -197,6 +286,15 @@ export function StatusActionDialog({
           break;
         }
 
+        case "Quotation Sent":
+          result = await markQuotationSent(selectedQuotationId);
+          if (result.success) {
+            const label = selectedQuotation?.quotation_no || result.data.quotation_no || "quotation";
+            await addLeadComment(lead.id, comment || `Final quotation sent: ${label}`);
+            await attachStatusNote(lead.id, comment || `Final quotation sent: ${label}`);
+          }
+          break;
+
         case "Sold": {
           const activeMeetingId = lead.meetings?.[0]?.id;
           if (!activeMeetingId) {
@@ -207,13 +305,16 @@ export function StatusActionDialog({
           result = await markAsSold({
             meetingId: activeMeetingId,
             leadId: lead.id,
-            projectValue: Number(projectValue),
-            soldAmount: Number(paymentData.soldAmount),
+            projectValue: finalSoldAmount,
+            soldAmount: finalSoldAmount,
             clientsBudget: Number(clientsBudget),
             soldDate: paymentData.soldDate,
-            paymentAmount: Number(paymentData.paymentAmount),
+            paymentAmount: Number(paymentData.paymentAmount || 0),
             paymentMethod: paymentData.paymentMethod,
             paymentNote: paymentData.paymentNote,
+            sendPaymentConfirmation: sendPaymentSms,
+            confirmationPhone: paymentSmsPhone,
+            confirmationMessage: paymentSmsMessage,
             nextFollowUpTime: followUpTime,
             comment
           });
@@ -275,7 +376,17 @@ export function StatusActionDialog({
       }
 
       if (result?.success) {
-        toast.success(`Lead status updated to ${targetStatus}`);
+        const smsError =
+          result.data &&
+          typeof result.data === "object" &&
+          "sms_error" in result.data
+            ? String(result.data.sms_error || "")
+            : "";
+        if (smsError) {
+          toast.warning(`Lead status updated to ${targetStatus}. SMS failed: ${smsError}`);
+        } else {
+          toast.success(`Lead status updated to ${targetStatus}`);
+        }
         onUpdated?.();
         onClose();
       } else {
@@ -368,19 +479,44 @@ export function StatusActionDialog({
         return (
           <div className="space-y-4">
             {transitionFields}
-            <ProjectFinancialsSection 
-              projectValue={projectValue}
-              clientsBudget={clientsBudget}
-              onProjectValueChange={setProjectValue}
-              onClientsBudgetChange={setClientsBudget}
-              required
-            />
+            <FinalQuotationNotice quotation={finalSentQuotation} />
             <PaymentSection 
               data={paymentData}
               onChange={(f, v) => setPaymentData(prev => ({ ...prev, [f]: v }))}
+              soldAmountReadOnly
+              finalQuotationLabel={
+                finalSentQuotation
+                  ? `${finalSentQuotation.quotation_no || "Quotation"} - ${formatCurrency(finalSoldAmount)}`
+                  : undefined
+              }
+              showSmsConfirmation={Number(paymentData.paymentAmount || 0) > 0}
+              sendSms={sendPaymentSms}
+              onSendSmsChange={setSendPaymentSms}
+              smsPhone={paymentSmsPhone}
+              onSmsPhoneChange={setPaymentSmsPhone}
+              smsMessage={paymentSmsMessage}
+              onSmsMessageChange={(value) => {
+                setPaymentSmsDirty(true);
+                setPaymentSmsMessage(value);
+              }}
+              phoneOptions={leadPhones}
             />
             <FollowUpSection value={followUpTime} onChange={setFollowUpTime} required />
             <CommentSection value={comment} onChange={setComment} required />
+          </div>
+        );
+
+      case "Quotation Sent":
+        return (
+          <div className="space-y-4">
+            {transitionFields}
+            <QuotationSelectionSection
+              quotations={selectableQuotations}
+              selectedQuotationId={selectedQuotationId}
+              onSelect={setSelectedQuotationId}
+              leadId={lead.id}
+            />
+            <CommentSection value={comment} onChange={setComment} required={targetTransition?.requires_note} />
           </div>
         );
 
@@ -492,4 +628,117 @@ function TransitionRequirementFields({
       )}
     </div>
   );
+}
+
+function QuotationSelectionSection({
+  quotations,
+  selectedQuotationId,
+  onSelect,
+  leadId,
+}: {
+  quotations: LeadQuotationSummary[];
+  selectedQuotationId: string;
+  onSelect: (id: string) => void;
+  leadId: string;
+}) {
+  if (quotations.length === 0) {
+    return (
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
+        <p className="font-bold">No quotation exists for this lead.</p>
+        <p className="mt-1 text-xs">
+          Create at least one quotation, then select the final quotation before moving this lead to Quotation Sent.
+        </p>
+        <Button asChild size="sm" className="mt-3">
+          <Link href={`/quotations?leadId=${leadId}`}>Create Quotation</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          Select Final Quotation*
+        </p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          The selected quotation will be marked as sent and older sent quotations will become revised.
+        </p>
+      </div>
+      <div className="space-y-2">
+        {quotations.map((quotation) => {
+          const checked = selectedQuotationId === quotation.id;
+          return (
+            <button
+              key={quotation.id}
+              type="button"
+              onClick={() => onSelect(quotation.id)}
+              className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                checked
+                  ? "border-[var(--brand-primary)] bg-[var(--brand-primary)]/10"
+                  : "border-slate-200 bg-white hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-950 dark:hover:bg-slate-900"
+              }`}
+            >
+              <span
+                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                  checked ? "border-[var(--brand-primary)]" : "border-slate-300"
+                }`}
+              >
+                {checked && <span className="h-2 w-2 rounded-full bg-[var(--brand-primary)]" />}
+              </span>
+              <FileText className="h-4 w-4 text-slate-500" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                  {quotation.quotation_no || "Untitled quotation"}
+                </span>
+                <span className="text-xs text-slate-500">
+                  {quotation.status} · {formatCurrency(getQuotationTotal(quotation))}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function FinalQuotationNotice({ quotation }: { quotation: LeadQuotationSummary | null }) {
+  if (!quotation) {
+    return (
+      <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-100">
+        A sent or approved final quotation is required before marking this lead as sold.
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-100">
+      Sold amount will be taken from{" "}
+      <span className="font-bold">{quotation.quotation_no || "the final quotation"}</span>:{" "}
+      <span className="font-black">{formatCurrency(getQuotationTotal(quotation))}</span>
+    </div>
+  );
+}
+
+function getQuotationTotal(quotation: LeadQuotationSummary) {
+  return Number(quotation.total ?? quotation.amount ?? 0) || 0;
+}
+
+function formatCurrency(value: number) {
+  return `৳${Math.round(value || 0).toLocaleString()}`;
+}
+
+function buildPaymentConfirmationMessage({
+  leadName,
+  paymentAmount,
+  totalPaid,
+  totalDue,
+}: {
+  leadName: string;
+  paymentAmount: number;
+  totalPaid: number;
+  totalDue: number;
+}) {
+  return `Dear ${leadName || "Customer"}, we received payment of ${formatCurrency(paymentAmount)} for Solution Provider. Total paid: ${formatCurrency(totalPaid)}. Due: ${formatCurrency(totalDue)}. Thank you.`;
 }

@@ -39,6 +39,7 @@ import {
 import { cn } from "@/utils/cn";
 import type {
   Lead,
+  LeadQuotationSummary,
   LifecycleStatusGroup,
   LifecycleStatusOption,
   LifecycleTransitionRule,
@@ -50,6 +51,7 @@ interface LifecycleActionPanelProps {
   lead: Lead;
   lifecycleStatusGroups?: LifecycleStatusGroup[];
   lifecycleTransitionRules?: LifecycleTransitionRule[];
+  quotations?: LeadQuotationSummary[];
   users?: User[];
   variant?: "panel" | "compact";
 }
@@ -230,6 +232,7 @@ export function LifecycleActionPanel({
   lead,
   lifecycleStatusGroups,
   lifecycleTransitionRules = [],
+  quotations = [],
   users = [],
   variant = "panel",
 }: LifecycleActionPanelProps) {
@@ -334,6 +337,7 @@ export function LifecycleActionPanel({
           targetStatusId={selectedAction?.status.id}
           targetStageId={selectedAction?.group.id}
           targetTransition={selectedAction?.rule}
+          quotations={quotations}
           users={users}
         />
       </>
@@ -405,6 +409,7 @@ export function LifecycleActionPanel({
         targetStatusId={selectedAction?.status.id}
         targetStageId={selectedAction?.group.id}
         targetTransition={selectedAction?.rule}
+        quotations={quotations}
         users={users}
       />
     </>

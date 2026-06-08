@@ -81,6 +81,12 @@ const ACTION_META: Record<
     bg: "bg-indigo-100",
     label: "Call logged",
   },
+  "lead.sms_sent": {
+    icon: MessageSquare,
+    color: "text-teal-600",
+    bg: "bg-teal-100",
+    label: "SMS sent",
+  },
   "lead.follow_up_created": {
     icon: AlarmClock,
     color: "text-amber-600",
@@ -160,6 +166,8 @@ function getActivityDescription(log: LeadActivityLog): string {
     case "lead.call_logged":
       if (m.callType) return `${m.callType} call — ${m.status}`;
       return "";
+    case "lead.sms_sent":
+      return m.recipient_phone ? `SMS sent to ${m.recipient_phone}` : "Customer SMS sent";
     case "lead.follow_up_created":
       return m.type ? `${m.type} follow-up scheduled` : "Follow-up scheduled";
     case "lead.follow_up_updated":

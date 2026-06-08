@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Map, ChevronRight } from "lucide-react";
+import { Map, ChevronRight, MessageSquare } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
@@ -12,6 +12,7 @@ import { isRouteAllowed } from "@/lib/permissions";
 
 const MODULE_NAV_ITEMS = [
   { name: "Map Data", href: "/utility/map", icon: Map },
+  { name: "Text Messages", href: "/utility/text-messages", icon: MessageSquare },
 ];
 
 function SidebarSkeleton() {

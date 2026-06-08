@@ -6,6 +6,7 @@ import { createClient } from "@/utils/supabase/server";
 import { createAdminClient } from "@/utils/supabase/admin";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import { logLeadActivity } from "@/lib/lead-activity-logger";
+import { sendPaymentConfirmationSms } from "@/app/actions/sms";
 import { addLeadComment } from "./mutations";
 import { logLeadEvent } from "./lifecycle";
 import type { ActionResult, Lead, LeadMeeting } from "@/lib/types";
@@ -495,8 +496,10 @@ export async function completeMeeting(params: {
   updateTag(CACHE_TAGS.MEETINGS);
   updateTag(CACHE_TAGS.FOLLOW_UPS);
   updateTag(CACHE_TAGS.LEAD_STATUS_COUNTS);
+  updateTag(CACHE_TAGS.PAYMENTS);
   revalidatePath(`/leads/${params.leadId}`);
   revalidatePath("/meetings/slots");
+  revalidatePath("/payments");
 
   logLeadActivity({
     leadId: params.leadId,
@@ -551,9 +554,13 @@ export async function markAsSold(params: {
   paymentAmount: number;
   paymentMethod: string;
   paymentNote?: string;
+  sendPaymentConfirmation?: boolean;
+  confirmationPhone?: string;
+  confirmationMessage?: string;
+  smsTemplateId?: string | null;
   nextFollowUpTime: string;
   comment: string;
-}): Promise<ActionResult<boolean>> {
+}): Promise<ActionResult<{ sms_error: string | null }>> {
   const supabase = await getUserClient();
 
   const {
@@ -579,13 +586,72 @@ export async function markAsSold(params: {
 
   if (error) return { success: false, error: error.message };
 
+  let smsError: string | null = null;
+
+  if (params.paymentAmount > 0 && params.sendPaymentConfirmation) {
+    const body = (params.confirmationMessage || "").trim();
+    if (!params.confirmationPhone) {
+      smsError = "Lead has no phone number for confirmation SMS.";
+    } else if (!body) {
+      smsError = "Confirmation SMS message is empty.";
+    } else {
+      const [{ data: lead }, { data: payment }] = await Promise.all([
+        supabase
+          .from("leads")
+          .select("id, name")
+          .eq("id", params.leadId)
+          .maybeSingle(),
+        supabase
+          .from("lead_payments")
+          .select("id")
+          .eq("lead_id", params.leadId)
+          .eq("recorded_by", user.id)
+          .eq("amount", params.paymentAmount)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      const smsResult = await sendPaymentConfirmationSms({
+        purpose: "payment_confirmation",
+        lead_id: params.leadId,
+        payment_id: payment?.id ?? null,
+        template_id: params.smsTemplateId || null,
+        recipient_name: lead?.name || null,
+        recipient_phone: params.confirmationPhone,
+        message_body: body,
+      });
+
+      if (smsResult.success) {
+        logLeadActivity({
+          leadId: params.leadId,
+          actorId: user.id,
+          action: "lead.sms_sent",
+          metadata: {
+            sms_message_id: smsResult.data.message_id,
+            payment_id: payment?.id ?? null,
+            template_id: params.smsTemplateId || null,
+            recipient_phone: smsResult.data.recipient_phone,
+            message_body: body,
+            provider_message_id: smsResult.data.provider_message_id,
+          },
+        });
+      } else {
+        smsError = smsResult.error;
+      }
+    }
+  }
+
   updateTag(CACHE_TAGS.LEAD_DETAILS(params.leadId));
   updateTag(CACHE_TAGS.LEADS);
   updateTag(CACHE_TAGS.MEETINGS);
   updateTag(CACHE_TAGS.FOLLOW_UPS);
   updateTag(CACHE_TAGS.LEAD_STATUS_COUNTS);
+  updateTag(CACHE_TAGS.LEAD_ACTIVITY(params.leadId));
+  updateTag(CACHE_TAGS.PAYMENTS);
   revalidatePath(`/leads/${params.leadId}`);
   revalidatePath("/meetings/slots");
+  revalidatePath("/payments");
 
   logLeadActivity({
     leadId: params.leadId,
@@ -624,5 +690,5 @@ export async function markAsSold(params: {
     },
   });
 
-  return { success: true, data: true };
+  return { success: true, data: { sms_error: smsError } };
 }

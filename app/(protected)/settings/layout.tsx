@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, ChevronRight, Cpu, GitBranch, Settings2, ShieldCheck, User } from "lucide-react";
+import { Building2, ChevronRight, Cpu, GitBranch, MessageSquare, Settings2, ShieldCheck, User } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { useUser } from "@/components/providers/UserProvider";
 import type { PermissionMap } from "@/lib/permissions";
@@ -54,6 +54,12 @@ export default function SettingsLayout({
       href: "/settings/ai-providers",
       icon: Cpu,
       description: "OpenAI and model credentials",
+    },
+    {
+      name: "Text Messages",
+      href: "/settings/text-message-integrations",
+      icon: MessageSquare,
+      description: "SMS providers and testing",
     },
   ].filter((item) => isRouteAllowed(item.href, permissions, isAdmin));
 

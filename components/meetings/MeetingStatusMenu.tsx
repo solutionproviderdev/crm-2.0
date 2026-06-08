@@ -211,7 +211,7 @@ export function MeetingStatusMenu({
       soldAmount: Number(soldAmount),
       clientsBudget: Number(soldBudget),
       soldDate,
-      paymentAmount: Number(paymentAmount),
+      paymentAmount: Number(paymentAmount || 0),
       paymentMethod,
       paymentNote,
       nextFollowUpTime,
@@ -507,10 +507,10 @@ export function MeetingStatusMenu({
             </div>
 
             <div className="p-3 rounded-2xl bg-green-50 border border-green-100 space-y-3">
-              <p className="text-xs font-black text-green-700 uppercase tracking-widest">Payment Details</p>
+              <p className="text-xs font-black text-green-700 uppercase tracking-widest">Initial Payment Details</p>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Payment (৳)</label>
+                  <label className="text-xs font-bold text-gray-500 uppercase tracking-widest">Initial Payment (৳)</label>
                   <Input type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} placeholder="0" className="rounded-xl h-11 bg-white" />
                 </div>
                 <div className="space-y-1.5">
@@ -522,7 +522,7 @@ export function MeetingStatusMenu({
                   </select>
                 </div>
               </div>
-              <Input value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} placeholder="Payment note (optional)" className="rounded-xl h-11 bg-white" />
+              <Input value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} placeholder="Initial payment note (optional)" className="rounded-xl h-11 bg-white" />
             </div>
 
             <div className="space-y-1.5">

@@ -18,6 +18,7 @@ export const CACHE_TAGS = {
   // ── Quotation data ──────────────────────────────────────────────────────
   QUOTATIONS: "quotations",
   QUOTATION: (id: string) => `quotation:${id}`,
+  PAYMENTS: "payments",
 
   // ── Product catalog data ────────────────────────────────────────────────
   PRODUCT_CATALOG: "product-catalog",
@@ -51,6 +52,10 @@ export const CACHE_TAGS = {
 
   // ── Site & settings (very low-churn) ────────────────────────────────────
   SETTINGS: "settings",
+  SMS_PROVIDERS: "settings:sms-providers",
+  SMS_MESSAGES: "settings:sms-messages",
+  SMS_TEMPLATES: "utility:sms-templates",
+  SMS_UTILITY: "utility:sms",
 
   // ── Transform Studio ─────────────────────────────────────────────────────
   TRANSFORM_JOBS: "transform:jobs",

@@ -40,6 +40,7 @@ import type {
   LifecycleStageCode,
   LifecycleStatusGroup,
   LifecycleTransitionRule,
+  SmsMessageLog,
   User,
 } from "@/lib/types";
 import { GeneralInfo } from "./GeneralInfo";
@@ -63,6 +64,7 @@ interface LifecycleRecordDetailShellProps {
   timeline: LeadLifecycleTimeline;
   departments: Department[];
   quotations: LeadQuotationSummary[];
+  smsMessages: SmsMessageLog[];
 }
 
 interface LifecycleContext {
@@ -122,6 +124,7 @@ export function LifecycleRecordDetailShell({
   timeline,
   departments,
   quotations,
+  smsMessages,
 }: LifecycleRecordDetailShellProps) {
   const context = getLifecycleContext(lead, users, lifecycleStatusGroups);
 
@@ -140,6 +143,7 @@ export function LifecycleRecordDetailShell({
               stageCode={context.stageCode}
               timeline={timeline}
               quotations={quotations}
+              smsMessages={smsMessages}
             />
           </section>
 
@@ -154,6 +158,7 @@ export function LifecycleRecordDetailShell({
               lead={lead}
               lifecycleStatusGroups={lifecycleStatusGroups}
               lifecycleTransitionRules={lifecycleTransitionRules}
+              quotations={quotations}
               users={users}
             />
             <LifecycleTimelinePanel timeline={timeline} />
@@ -241,6 +246,7 @@ function StageTabs({
   stageCode,
   timeline,
   quotations,
+  smsMessages,
 }: {
   lead: Lead;
   users: User[];
@@ -249,6 +255,7 @@ function StageTabs({
   stageCode: LifecycleStageCode;
   timeline: LeadLifecycleTimeline;
   quotations: LeadQuotationSummary[];
+  smsMessages: SmsMessageLog[];
 }) {
   const tabs = getTabsForStage(stageCode);
 
@@ -273,6 +280,7 @@ function StageTabs({
           allUsers={users}
           lifecycleStatusGroups={lifecycleStatusGroups}
           lifecycleTransitionRules={lifecycleTransitionRules}
+          quotations={quotations}
         />
       </TabsContent>
       <TabsContent value="contact" className="m-0">
@@ -314,8 +322,11 @@ function StageTabs({
           <LeadCommentsTab lead={lead} />
         </TallCard>
       </TabsContent>
+      <TabsContent value="messages" className="m-0">
+        <LeadMessagesPanel messages={smsMessages} />
+      </TabsContent>
       <TabsContent value="activity" className="m-0">
-        <ActivityPanel lead={lead} timeline={timeline} />
+        <ActivityPanel lead={lead} timeline={timeline} smsMessages={smsMessages} />
       </TabsContent>
       <TabsContent value="calls" className="m-0">
         <TallCard>
@@ -356,6 +367,7 @@ function getTabsForStage(stageCode: LifecycleStageCode) {
     { value: "contact", label: "Contact", icon: Phone },
     { value: "followups", label: "Follow-ups", icon: History },
     { value: "comments", label: "Comments", icon: MessageCircle },
+    { value: "messages", label: "Messages", icon: MessageCircle },
     { value: "activity", label: "Activity", icon: Activity },
   ];
 }
@@ -427,20 +439,114 @@ function PlaceholderPanel({
 function ActivityPanel({
   lead,
   timeline,
+  smsMessages,
 }: {
   lead: Lead;
   timeline: LeadLifecycleTimeline;
+  smsMessages: SmsMessageLog[];
 }) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <LifecycleTimelinePanel timeline={timeline} only="status" />
       <LifecycleTimelinePanel timeline={timeline} only="assignments" />
+      <SmsActivitySummary messages={smsMessages} />
       <div className="lg:col-span-2">
         <TallCard>
           <LeadCallLogTab lead={lead} />
         </TallCard>
       </div>
     </div>
+  );
+}
+
+function LeadMessagesPanel({ messages }: { messages: SmsMessageLog[] }) {
+  return (
+    <Card className="border-none shadow-sm">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base font-black">
+          <MessageCircle className="h-4 w-4 text-[var(--brand-primary)]" />
+          Messaging History
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {messages.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+            No customer SMS history recorded yet.
+          </div>
+        ) : (
+          messages.map((message) => (
+            <div key={message.id} className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "rounded-full text-[10px] font-black capitalize",
+                        message.status === "sent"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+                          : "border-red-200 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+                      )}
+                    >
+                      {message.status}
+                    </Badge>
+                    <p className="text-sm font-black text-slate-900 dark:text-slate-100">{message.recipient_phone}</p>
+                  </div>
+                  <p className="mt-1 text-xs font-semibold text-slate-500">
+                    {message.template?.name || "Custom message"} / {message.provider_message_id || "No provider ID"}
+                  </p>
+                </div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {new Date(message.created_at).toLocaleString()} by {message.sent_by_user?.name || "System"}
+                </p>
+              </div>
+              <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                {message.message_body}
+              </p>
+              {message.error_message && (
+                <p className="mt-2 text-xs font-bold text-red-600">{message.error_message}</p>
+              )}
+            </div>
+          ))
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function SmsActivitySummary({ messages }: { messages: SmsMessageLog[] }) {
+  const sentMessages = messages.filter((message) => message.status === "sent");
+
+  return (
+    <Card className="border-none shadow-sm lg:col-span-2">
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-sm font-black">
+          <MessageCircle className="h-4 w-4 text-[var(--brand-primary)]" />
+          SMS Activity
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {sentMessages.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+            No SMS activity recorded yet.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {sentMessages.slice(0, 5).map((message) => (
+              <div key={message.id} className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950">
+                <p className="text-sm font-black text-slate-800 dark:text-slate-100">
+                  SMS sent to {message.recipient_phone}
+                </p>
+                <p className="mt-1 line-clamp-2 text-xs text-slate-500">{message.message_body}</p>
+                <p className="mt-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {new Date(message.created_at).toLocaleString()} by {message.sent_by_user?.name || "System"}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

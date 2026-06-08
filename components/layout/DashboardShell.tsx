@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { BarChart3, Bell, CalendarDays, Columns3, FileText, Inbox, LayoutDashboard, Map, MessagesSquare, Package, Settings, Users, Wand2 } from 'lucide-react';
+import { BarChart3, Bell, CalendarDays, Columns3, CreditCard, FileText, Inbox, LayoutDashboard, Map, MessagesSquare, Package, Settings, Users, Wand2 } from 'lucide-react';
 import { logout } from '@/app/actions/auth';
 import type { User } from '@/lib/types';
 import type { PermissionMap } from '@/lib/permissions';
@@ -36,6 +36,7 @@ const ALL_NAV_ITEMS: NavItem[] = [
 	{ name: 'Pipeline', href: '/pipeline/leads', alternateHrefs: ['/pipeline', '/clients', '/projects'], icon: Columns3 },
 	{ name: 'Leads', href: '/leads', alternateHrefs: [], icon: Users },
 	{ name: 'Quotations', href: '/quotations', icon: FileText },
+	{ name: 'Payments', href: '/payments', icon: CreditCard },
 	{ name: 'Products', href: '/products', icon: Package },
 	{ name: 'Reminders', href: '/reminders', icon: Bell },
 	{ name: 'Calendar', href: '/calendar', alternateHrefs: ['/meetings', '/meetings/slots'], icon: CalendarDays },

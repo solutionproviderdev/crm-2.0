@@ -375,6 +375,56 @@ export interface LeadQuotationSummary {
   item_count?: number;
 }
 
+export interface QuotationDashboardLead {
+  id: string;
+  cid: string | null;
+  name: string;
+  status: string | null;
+  current_owner_id?: string | null;
+  cre_id?: string | null;
+  sales_executive_id?: string | null;
+}
+
+export interface QuotationDashboardRow extends LeadQuotationSummary {
+  lead?: QuotationDashboardLead | null;
+}
+
+export interface QuotationDashboardStats {
+  total_count: number;
+  total_quoted_value: number;
+  draft_count: number;
+  sent_or_approved_count: number;
+  approved_value: number;
+}
+
+export interface QuotationDashboardFilters {
+  statuses: QuotationStatus[];
+  creators: Pick<User, "id" | "name" | "profile_picture">[];
+  is_admin: boolean;
+}
+
+export interface QuotationDashboardData {
+  quotations: QuotationDashboardRow[];
+  stats: QuotationDashboardStats;
+  filters: QuotationDashboardFilters;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface GetQuotationDashboardParams {
+  search?: string;
+  status?: QuotationStatus | "all";
+  creatorId?: string | "all";
+  startDate?: string;
+  endDate?: string;
+  variantType?: QuotationVariantType | "standard" | "all";
+  sortBy?: "updated_at" | "created_at" | "total" | "quotation_no";
+  order?: "asc" | "desc";
+  page?: number;
+  pageSize?: number;
+}
+
 export type SaveQuotationItemInput = Omit<
   QuotationItemRecord,
   "id" | "quotation_id" | "created_at" | "updated_at"

@@ -6,7 +6,10 @@ import { createClient } from "@/utils/supabase/server";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import type {
   ActionResult,
+  GetQuotationDashboardParams,
   LeadQuotationSummary,
+  QuotationDashboardData,
+  QuotationDashboardRow,
   QuotationClientInfoSnapshot,
   QuotationDetailsSnapshot,
   QuotationItemRecord,
@@ -43,6 +46,18 @@ type QuotationSummaryRow = QuotationRecord & {
   quotation_items?: { id: string }[];
 };
 
+type QuotationDashboardQueryRow = QuotationSummaryRow & {
+  lead?: QuotationDashboardRow["lead"];
+};
+
+interface DashboardFilterQuery {
+  eq(column: string, value: string | boolean | null): DashboardFilterQuery;
+  gte(column: string, value: string): DashboardFilterQuery;
+  lte(column: string, value: string): DashboardFilterQuery;
+  is(column: string, value: null): DashboardFilterQuery;
+  or(filters: string): DashboardFilterQuery;
+}
+
 const QUOTATION_HEADER_SELECT = `
   *,
   lead:leads(id, cid, name),
@@ -54,6 +69,22 @@ const QUOTATION_SUMMARY_SELECT = `
   quotation_items(id),
   created_by_user:users!quotations_created_by_fkey(id, name, profile_picture)
 `;
+
+const QUOTATION_DASHBOARD_SELECT = `
+  *,
+  quotation_items(id),
+  lead:leads(id, cid, name, status, current_owner_id, cre_id, sales_executive_id),
+  created_by_user:users!quotations_created_by_fkey(id, name, profile_picture)
+`;
+
+const QUOTATION_STATUSES = [
+  "draft",
+  "sent",
+  "revised",
+  "approved",
+  "rejected",
+  "expired",
+] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -211,6 +242,13 @@ function mapSummary(row: QuotationSummaryRow): LeadQuotationSummary {
   };
 }
 
+function mapDashboardRow(row: QuotationDashboardQueryRow): QuotationDashboardRow {
+  return {
+    ...mapSummary(row),
+    lead: row.lead ?? null,
+  };
+}
+
 async function getSessionContext(): Promise<ActionResult<SupabaseSessionContext>> {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
@@ -224,6 +262,142 @@ async function getSessionContext(): Promise<ActionResult<SupabaseSessionContext>
   }
 
   return { success: true, data: { supabase, userId: user.id } };
+}
+
+function normalizeDashboardParams(params: GetQuotationDashboardParams = {}) {
+  const page = Number.isFinite(Number(params.page)) ? Math.max(1, Number(params.page)) : 1;
+  const pageSize = Number.isFinite(Number(params.pageSize))
+    ? Math.min(48, Math.max(6, Number(params.pageSize)))
+    : 12;
+  const status = QUOTATION_STATUSES.includes(params.status as typeof QUOTATION_STATUSES[number])
+    ? params.status
+    : "all";
+  const variantType =
+    params.variantType === "base" ||
+    params.variantType === "series" ||
+    params.variantType === "standard"
+      ? params.variantType
+      : "all";
+  const sortBy =
+    params.sortBy === "created_at" ||
+    params.sortBy === "total" ||
+    params.sortBy === "quotation_no"
+      ? params.sortBy
+      : "updated_at";
+  const order = params.order === "asc" ? "asc" : "desc";
+
+  return {
+    search: params.search?.trim() || "",
+    status,
+    creatorId: params.creatorId?.trim() || "all",
+    startDate: params.startDate?.trim() || "",
+    endDate: params.endDate?.trim() || "",
+    variantType,
+    sortBy,
+    order,
+    page,
+    pageSize,
+  };
+}
+
+function safePostgrestSearch(value: string) {
+  return value.replace(/[%_,(){}"]/g, " ").trim();
+}
+
+async function getCurrentUserIsAdmin(session: SupabaseSessionContext) {
+  const { data } = await session.supabase
+    .from("users")
+    .select("type")
+    .eq("id", session.userId)
+    .maybeSingle();
+
+  return data?.type === "Admin";
+}
+
+async function getScopedLeadIds(session: SupabaseSessionContext) {
+  const [{ data: ownedLeads }, { data: assignedLeads }] = await Promise.all([
+    session.supabase
+      .from("leads")
+      .select("id")
+      .or(
+        [
+          `current_owner_id.eq.${session.userId}`,
+          `cre_id.eq.${session.userId}`,
+          `sales_executive_id.eq.${session.userId}`,
+        ].join(","),
+      ),
+    session.supabase
+      .from("lead_assignments")
+      .select("lead_id")
+      .eq("assigned_to", session.userId)
+      .eq("is_current", true),
+  ]);
+
+  return Array.from(
+    new Set([
+      ...((ownedLeads || []) as { id: string }[]).map(lead => lead.id),
+      ...((assignedLeads || []) as { lead_id: string }[]).map(assignment => assignment.lead_id),
+    ]),
+  );
+}
+
+async function getSearchLeadIds(
+  session: SupabaseSessionContext,
+  search: string,
+  allowedLeadIds: string[] | null,
+) {
+  const safeSearch = safePostgrestSearch(search);
+  if (!safeSearch || safeSearch.length < 2) return [];
+
+  let query = session.supabase
+    .from("leads")
+    .select("id")
+    .or(`name.ilike.%${safeSearch}%,cid.ilike.%${safeSearch}%`)
+    .limit(100);
+
+  if (allowedLeadIds && allowedLeadIds.length === 0) return [];
+  if (allowedLeadIds && allowedLeadIds.length > 0) {
+    query = query.in("id", allowedLeadIds);
+  }
+
+  const { data } = await query;
+  return ((data || []) as { id: string }[]).map(lead => lead.id);
+}
+
+function applyDashboardFilters<T>(
+  query: T,
+  params: ReturnType<typeof normalizeDashboardParams>,
+  userId: string,
+  isAdmin: boolean,
+  allowedLeadIds: string[],
+  searchLeadIds: string[],
+) {
+  let next = query as unknown as DashboardFilterQuery;
+
+  if (!isAdmin) {
+    if (allowedLeadIds.length > 0) {
+      next = next.or(`created_by.eq.${userId},lead_id.in.(${allowedLeadIds.join(",")})`);
+    } else {
+      next = next.eq("created_by", userId);
+    }
+  }
+
+  if (params.status && params.status !== "all") next = next.eq("status", params.status);
+  if (isAdmin && params.creatorId && params.creatorId !== "all") next = next.eq("created_by", params.creatorId);
+  if (params.startDate) next = next.gte("updated_at", `${params.startDate}T00:00:00.000Z`);
+  if (params.endDate) next = next.lte("updated_at", `${params.endDate}T23:59:59.999Z`);
+  if (params.variantType === "standard") next = next.is("variant_type", null);
+  if (params.variantType === "base" || params.variantType === "series") {
+    next = next.eq("variant_type", params.variantType);
+  }
+  if (params.search) {
+    const safeSearch = safePostgrestSearch(params.search);
+    const searchFilters = [`quotation_no.ilike.%${safeSearch}%`];
+    if (searchLeadIds.length > 0) searchFilters.push(`lead_id.in.(${searchLeadIds.join(",")})`);
+    next = next.or(searchFilters.join(","));
+  }
+
+  return next as unknown as T;
 }
 
 function buildHeaderPayload(input: SaveQuotationInput, userId?: string) {
@@ -301,6 +475,101 @@ function formatLeadAddress(address: unknown) {
     .map(value => (typeof value === "string" ? value.trim() : ""))
     .filter(Boolean)
     .join(", ");
+}
+
+export async function getQuotationDashboard(
+  params: GetQuotationDashboardParams = {},
+): Promise<ActionResult<QuotationDashboardData>> {
+  const session = await getSessionContext();
+  if (!session.success) return session;
+
+  const normalized = normalizeDashboardParams(params);
+  const isAdmin = await getCurrentUserIsAdmin(session.data);
+  const allowedLeadIds = isAdmin ? [] : await getScopedLeadIds(session.data);
+  const searchLeadIds = await getSearchLeadIds(
+    session.data,
+    normalized.search,
+    isAdmin ? null : allowedLeadIds,
+  );
+  const from = (normalized.page - 1) * normalized.pageSize;
+  const to = from + normalized.pageSize - 1;
+
+  const scopedQuery = applyDashboardFilters(
+    session.data.supabase
+      .from("quotations")
+      .select(QUOTATION_DASHBOARD_SELECT, { count: "exact" }),
+    normalized,
+    session.data.userId,
+    isAdmin,
+    allowedLeadIds,
+    searchLeadIds,
+  )
+    .order(normalized.sortBy, { ascending: normalized.order === "asc" })
+    .range(from, to);
+
+  const statsQuery = applyDashboardFilters(
+    session.data.supabase
+      .from("quotations")
+      .select("id, status, amount, total, created_by", { count: "exact" }),
+    normalized,
+    session.data.userId,
+    isAdmin,
+    allowedLeadIds,
+    searchLeadIds,
+  );
+
+  const [{ data, error, count }, { data: statsRows, error: statsError }] =
+    await Promise.all([scopedQuery, statsQuery]);
+
+  if (error) return { success: false, error: error.message };
+  if (statsError) return { success: false, error: statsError.message };
+
+  const normalizedStatsRows = (statsRows || []) as Pick<
+    QuotationRecord,
+    "id" | "status" | "amount" | "total" | "created_by"
+  >[];
+  const totalQuotedValue = normalizedStatsRows.reduce(
+    (sum, quotation) => sum + (Number(quotation.total ?? quotation.amount) || 0),
+    0,
+  );
+  const approvedValue = normalizedStatsRows
+    .filter(quotation => quotation.status === "approved")
+    .reduce((sum, quotation) => sum + (Number(quotation.total ?? quotation.amount) || 0), 0);
+  const creatorIds = Array.from(
+    new Set(normalizedStatsRows.map(row => row.created_by).filter(Boolean) as string[]),
+  );
+  const creators =
+    creatorIds.length > 0
+      ? await session.data.supabase
+          .from("users")
+          .select("id, name, profile_picture")
+          .in("id", creatorIds)
+          .order("name", { ascending: true })
+      : { data: [] };
+
+  return {
+    success: true,
+    data: {
+      quotations: ((data || []) as unknown as QuotationDashboardQueryRow[]).map(mapDashboardRow),
+      stats: {
+        total_count: count ?? normalizedStatsRows.length,
+        total_quoted_value: totalQuotedValue,
+        draft_count: normalizedStatsRows.filter(quotation => quotation.status === "draft").length,
+        sent_or_approved_count: normalizedStatsRows.filter(
+          quotation => quotation.status === "sent" || quotation.status === "approved",
+        ).length,
+        approved_value: approvedValue,
+      },
+      filters: {
+        statuses: [...QUOTATION_STATUSES],
+        creators: (creators.data || []) as QuotationDashboardData["filters"]["creators"],
+        is_admin: isAdmin,
+      },
+      page: normalized.page,
+      page_size: normalized.pageSize,
+      total_pages: Math.max(1, Math.ceil((count ?? 0) / normalized.pageSize)),
+    },
+  };
 }
 
 export async function getQuotationsByLeadId(

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 import { createAdminClient } from '@/utils/supabase/admin';
+import { createClient } from '@/utils/supabase/server';
 
 interface LeadSearchRow {
   id: string;
@@ -27,7 +29,24 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ leads: [] });
   }
 
+  const cookieStore = await cookies();
+  const sessionClient = createClient(cookieStore);
+  const {
+    data: { user },
+    error: authError,
+  } = await sessionClient.auth.getUser();
+
+  if (authError || !user) {
+    return NextResponse.json({ leads: [], error: 'Authentication required.' }, { status: 401 });
+  }
+
   const supabase = createAdminClient();
+  const { data: profile } = await supabase
+    .from('users')
+    .select('type')
+    .eq('id', user.id)
+    .maybeSingle();
+  const isAdmin = profile?.type === 'Admin';
   const safeQuery = q.replace(/[{},]/g, ' ');
   const filters = [
     `name.ilike.%${safeQuery}%`,
@@ -38,12 +57,52 @@ export async function GET(request: NextRequest) {
     filters.push(`phones.cs.{${q.replace(/[{}"]/g, '')}}`);
   }
 
-  const { data, error } = await supabase
+  let allowedLeadIds: string[] | null = null;
+
+  if (!isAdmin) {
+    const [{ data: ownedLeads }, { data: assignedLeads }] = await Promise.all([
+      supabase
+        .from('leads')
+        .select('id')
+        .or(
+          [
+            `created_by.eq.${user.id}`,
+            `current_owner_id.eq.${user.id}`,
+            `cre_id.eq.${user.id}`,
+            `sales_executive_id.eq.${user.id}`,
+          ].join(','),
+        ),
+      supabase
+        .from('lead_assignments')
+        .select('lead_id')
+        .eq('assigned_to', user.id)
+        .eq('is_current', true),
+    ]);
+
+    allowedLeadIds = Array.from(
+      new Set([
+        ...((ownedLeads || []) as { id: string }[]).map(lead => lead.id),
+        ...((assignedLeads || []) as { lead_id: string }[]).map(assignment => assignment.lead_id),
+      ]),
+    );
+
+    if (allowedLeadIds.length === 0) {
+      return NextResponse.json({ leads: [] });
+    }
+  }
+
+  let query = supabase
     .from('leads')
     .select('id, name, cid, phones, address, source, status')
     .or(filters.join(','))
     .order('created_at', { ascending: false })
     .limit(10);
+
+  if (allowedLeadIds) {
+    query = query.in('id', allowedLeadIds);
+  }
+
+  const { data, error } = await query;
 
   if (error) {
     console.error('[lead-search] Failed to search leads', error);

@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isRouteAllowed, PUBLIC_DASHBOARD_ROUTES, PERMISSION_ROUTE_MAP } from "@/lib/permissions";
 import type { PermissionMap, PermissionRoute } from "@/lib/permissions";
+import { PROTECTED_PREFIXES } from "@/lib/site/config";
 
 function matchesPermissionRoute(pathname: string, route: PermissionRoute): boolean {
   const normalized = route.path.endsWith("/") ? route.path.slice(0, -1) : route.path;
@@ -9,7 +10,76 @@ function matchesPermissionRoute(pathname: string, route: PermissionRoute): boole
   return pathname === normalized || pathname.startsWith(`${normalized}/`);
 }
 
+const PUBLIC_PAGE_SLUGS: Record<string, string> = {
+  "/": "home",
+  "/about": "about",
+  "/contact": "contact",
+  "/terms": "terms",
+  "/privacy": "privacy",
+};
+
+/** RFC 8288 Link header advertising the agent-readable resources of the site. */
+const AGENT_LINK_HEADER = [
+  '</llms.txt>; rel="describedby"; type="text/plain"',
+  '</sitemap.xml>; rel="sitemap"; type="application/xml"',
+  '</md/home>; rel="alternate"; type="text/markdown"',
+  '</.well-known/mcp/server-card.json>; rel="service-desc"; type="application/json"',
+].join(", ");
+
+function wantsMarkdown(request: NextRequest): boolean {
+  return (request.headers.get("accept") ?? "").includes("text/markdown");
+}
+
+function withAgentHeaders(response: NextResponse, withLink: boolean): NextResponse {
+  response.headers.set("Vary", "Accept");
+  if (withLink) response.headers.set("Link", AGENT_LINK_HEADER);
+  return response;
+}
+
 export async function updateSession(request: NextRequest) {
+  const path = request.nextUrl.pathname;
+  const firstSegment = path.split("/")[1] ?? "";
+
+  // ── Public pages (no auth, no Supabase round-trip). "/" is handled below
+  // because signed-in staff are sent on to the dashboard. ──
+  if (path !== "/" && path in PUBLIC_PAGE_SLUGS) {
+    if (wantsMarkdown(request)) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/md/${PUBLIC_PAGE_SLUGS[path]}`;
+      return withAgentHeaders(NextResponse.rewrite(url), false);
+    }
+    return withAgentHeaders(NextResponse.next(), false);
+  }
+
+  // Machine-readable files, the MCP endpoint and Markdown views are public.
+  if (
+    path === "/robots.txt" ||
+    path === "/sitemap.xml" ||
+    path === "/llms.txt" ||
+    path === "/mcp" ||
+    path.startsWith("/.well-known/") ||
+    path.startsWith("/md/")
+  ) {
+    return NextResponse.next();
+  }
+
+  // Homepage visitors without a Supabase session cookie (agents, customers)
+  // get the public landing page without touching Supabase.
+  if (path === "/" && !request.cookies.getAll().some((c) => c.name.startsWith("sb-"))) {
+    if (wantsMarkdown(request)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/md/home";
+      return withAgentHeaders(NextResponse.rewrite(url), true);
+    }
+    return withAgentHeaders(NextResponse.next(), true);
+  }
+
+  // Unknown URL (not a protected area): let Next.js answer with a real 404
+  // instead of redirecting to /login, which would end in HTTP 200.
+  if (path !== "/" && path !== "/login" && !PROTECTED_PREFIXES.some((p) => p === firstSegment)) {
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   });
@@ -42,6 +112,26 @@ export async function updateSession(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
+
+  // Homepage: signed-in staff go to the dashboard; everyone else (agents,
+  // customers) sees the public landing page.
+  if (pathname === "/") {
+    if (user) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/dashboard";
+      const redirectResponse = NextResponse.redirect(url);
+      supabaseResponse.cookies.getAll().forEach((cookie) => {
+        redirectResponse.cookies.set(cookie.name, cookie.value);
+      });
+      return redirectResponse;
+    }
+    if (wantsMarkdown(request)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/md/home";
+      return withAgentHeaders(NextResponse.rewrite(url), true);
+    }
+    return withAgentHeaders(NextResponse.next(), true);
+  }
 
   // By default, protect all routes in this CRM EXCEPT /login
   const isPublicRoute = pathname === '/login';

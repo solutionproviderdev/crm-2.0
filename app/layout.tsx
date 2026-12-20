@@ -15,8 +15,10 @@ const geistMono = Geist_Mono({
 
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { SITE_URL } from "@/lib/site/config";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Solution Provider CRM",
   description: "Advanced CRM for interior design and factory operations",
 };
